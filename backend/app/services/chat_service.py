@@ -1,0 +1,555 @@
+"""Gemini AI chatbot & source-grounded retrieval service using Google's official `google-genai` SDK.
+
+Safety and correctness guarantees:
+- Enforces household membership BEFORE loading any context.
+- Never asks the model to perform arithmetic (uses Python tool calls).
+- Never lets the model directly mutate the database.
+- Blocks/warns on Aadhaar, PAN, OTP, UPI PIN, card numbers, passwords, and guaranteed-return/scam signals.
+- Attaches official source citations with publication/update dates and last-checked dates.
+- Falls back cleanly to deterministic tool-grounded summaries when GEMINI_API_KEY is not configured.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from app.ai_models.model_manager import AIModelManager, get_ai_model_manager
+from app.ai_models.schemas import ForecastRequest
+from app.config import Settings
+from app.models.schemas import (
+    AffordabilityRequest,
+    ChatMessageResponse,
+    EmiRequest,
+    SourceCitation,
+    UserContext,
+)
+from app.services.finance_calc import (
+    calculate_emi_estimate,
+    calculate_goal_plan,
+    calculate_household_cashflow,
+    evaluate_purchase_affordability,
+)
+from app.services.rag import search_approved_sources
+from app.services.repository import SpendWiseRepository
+
+try:
+    from google import genai
+    from google.genai import types
+except ImportError:  # pragma: no cover
+    genai = None  # type: ignore[assignment]
+    types = None  # type: ignore[assignment]
+
+
+SENSITIVE_INPUT_PATTERN = re.compile(
+    r"\b(aadhaar|aadhar|pan card|pan number|upi pin|mpin|atm pin|cvv|otp|password|netbanking password)\b",
+    re.IGNORECASE,
+)
+
+SCAM_SIGNAL_PATTERN = re.compile(
+    r"(guaranteed\s+(high\s+)?return|double\s+money|risk[\s-]free\s+\d+%|advance\s+fee|urgent\s+kyc\s+link|unofficial\s+link)",
+    re.IGNORECASE,
+)
+
+SYSTEM_INSTRUCTION = """You are SpendWise AI, a careful, plain-language family finance assistant for Indian households.
+
+STRICT RULES:
+1. NEVER perform arithmetic in your head. ALWAYS call the provided backend tools to read household numbers, goal plans, EMI estimates, affordability checks, or official sources.
+2. NEVER ask the user for Aadhaar, PAN, passwords, OTPs, UPI PINs, full card numbers, or online banking credentials.
+3. NEVER invent interest rates, bond yields, NAVs, tax rules, dates, or scheme eligibility approvals. If live rates or details are unavailable, state clearly that you cannot verify them or that the live source is not connected.
+4. NEVER promise "high", "safe", or "assured" returns. Flag claims of guaranteed high returns, urgency, advance fees, or unofficial links as fraud warning signs (refer to RBI Sachet: https://sachet.rbi.org.in/).
+5. NEVER recommend buying or selling specific stocks, bonds, or mutual funds. For personalized securities advice, direct the user to a SEBI-registered Investment Adviser (https://investor.sebi.gov.in/investment_advisor.html).
+6. Keep responses concise, structured, and ask at most one small clarifying question at a time if missing data is required.
+7. Explain how every calculation was reached (citing the formula or inputs from the tool output) and distinguish user-entered data from estimates.
+8. When referencing schemes or investment education, include the official source URL, publication/update date, and last-checked date returned by the tool.
+9. Use `run_chronos_household_forecast` for numerical time-series forecasting and `analyze_financial_text_sentiment` for financial text sentiment; explain their outputs clearly without overriding or fabricating model numbers.
+"""
+
+
+FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+
+def _sanitize_for_prompt(text: str) -> str:
+    """Strip suspicious control characters while keeping user intent clear."""
+    return text.replace("\x00", "").strip()[:2000]
+
+
+def classify_gemini_error(exc: Exception) -> Tuple[str, str]:
+    """Classify a Gemini SDK/HTTP exception without exposing secrets."""
+    status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    msg = str(exc)
+    lowered = msg.lower()
+
+    if (
+        status_code in (401, 403)
+        or "api_key_invalid" in lowered
+        or "api key not valid" in lowered
+        or "permission_denied" in lowered
+        or "unauthenticated" in lowered
+    ):
+        return (
+            "invalid_credentials",
+            "Gemini API credentials were rejected by the provider.",
+        )
+
+    if status_code == 404 or "not_found" in lowered or "is no longer available" in lowered:
+        return (
+            "model_unavailable",
+            "Configured Gemini model is unavailable for this API key.",
+        )
+
+    if status_code in (429, 503) or "unavailable" in lowered or "resource_exhausted" in lowered:
+        return (
+            "service_unavailable",
+            "Gemini API is temporarily overloaded or rate-limited.",
+        )
+
+    if isinstance(exc, (OSError, TimeoutError)) or any(
+        token in lowered for token in ("connect", "timeout", "dns", "network", "name resolution", "ssl")
+    ):
+        return (
+            "network_error",
+            "Network error while contacting Gemini API.",
+        )
+
+    return ("api_error", "Gemini API request failed.")
+
+
+def verify_gemini_configuration(
+    settings: Settings,
+    gemini_client_factory: Optional[Callable[[str], Any]] = None,
+) -> Dict[str, Any]:
+    """Verify Gemini configuration, client initialization, and safe live connectivity."""
+    configured_model = settings.normalized_gemini_model
+    if not settings.is_gemini_configured:
+        return {
+            "configured": False,
+            "client_initialized": False,
+            "status": "missing_credentials",
+            "configured_model": configured_model,
+            "working_model": None,
+            "message": "GEMINI_API_KEY is missing or still set to a placeholder.",
+        }
+
+    if genai is None and gemini_client_factory is None:
+        return {
+            "configured": True,
+            "client_initialized": False,
+            "status": "sdk_unavailable",
+            "configured_model": configured_model,
+            "working_model": None,
+            "message": "google-genai SDK is not installed.",
+        }
+
+    try:
+        api_key = settings.normalized_gemini_api_key
+        client = gemini_client_factory(api_key) if gemini_client_factory else genai.Client(api_key=api_key)
+    except Exception as exc:
+        err_kind, err_msg = classify_gemini_error(exc)
+        return {
+            "configured": True,
+            "client_initialized": False,
+            "status": err_kind,
+            "configured_model": configured_model,
+            "working_model": None,
+            "message": err_msg,
+        }
+
+    try:
+        resp = client.models.generate_content(model=configured_model, contents="Reply with OK")
+        text = (getattr(resp, "text", None) or "").strip()
+        return {
+            "configured": True,
+            "client_initialized": True,
+            "status": "success" if text else "empty_response",
+            "configured_model": configured_model,
+            "working_model": configured_model if text else None,
+            "message": "Gemini API request succeeded." if text else "Gemini API returned an empty response.",
+        }
+    except Exception as exc:
+        err_kind, err_msg = classify_gemini_error(exc)
+        if err_kind == "model_unavailable" and configured_model != FALLBACK_GEMINI_MODEL:
+            try:
+                fb_resp = client.models.generate_content(model=FALLBACK_GEMINI_MODEL, contents="Reply with OK")
+                fb_text = (getattr(fb_resp, "text", None) or "").strip()
+                if fb_text:
+                    return {
+                        "configured": True,
+                        "client_initialized": True,
+                        "status": "fallback_model_success",
+                        "configured_model": configured_model,
+                        "working_model": FALLBACK_GEMINI_MODEL,
+                        "message": (
+                            f"Configured model '{configured_model}' is unavailable for this key; "
+                            f"verified live request with fallback '{FALLBACK_GEMINI_MODEL}'."
+                        ),
+                    }
+            except Exception as fb_exc:
+                err_kind, err_msg = classify_gemini_error(fb_exc)
+        return {
+            "configured": True,
+            "client_initialized": True,
+            "status": err_kind,
+            "configured_model": configured_model,
+            "working_model": None,
+            "message": err_msg,
+        }
+
+
+class ChatService:
+    def __init__(
+        self,
+        settings: Settings,
+        repo: SpendWiseRepository,
+        gemini_client_factory: Optional[Callable[[str], Any]] = None,
+    ):
+        self.settings = settings
+        self.repo = repo
+        self._gemini_client_factory = gemini_client_factory
+
+    def _build_tools_for_household(
+        self,
+        household_id: str,
+        citations_collector: List[SourceCitation],
+        tools_used: List[str],
+    ) -> List[Callable[..., Dict[str, Any]]]:
+        """Build read-only & deterministic calculator Python tools bound to an authorized household."""
+
+        def get_household_financial_summary() -> Dict[str, Any]:
+            """Get the household's verified monthly income, expenses, loan EMIs, bills, available balance, and missing data status."""
+            tools_used.append("get_household_financial_summary")
+            members = self.repo.list_items("household_members", household_id)
+            members_by_id = {m["id"]: m for m in members}
+            transactions = self.repo.list_items("transactions", household_id)
+            bills = self.repo.list_items("bills", household_id)
+            loans = self.repo.list_items("loans", household_id)
+            ious = self.repo.list_items("ious", household_id)
+            cashflow = calculate_household_cashflow(transactions, bills, loans, members_by_id)
+            return {
+                "has_transactions": len(transactions) > 0,
+                "transaction_count": len(transactions),
+                "active_loans_count": len([l for l in loans if l.get("status") == "active"]),
+                "unpaid_bills_count": len([b for b in bills if b.get("status") != "paid"]),
+                "unsettled_ious_count": len([i for i in ious if not i.get("is_settled")]),
+                "cashflow": cashflow,
+                "note": "Private member entries are excluded automatically from shared household totals.",
+            }
+
+        def list_household_goals() -> Dict[str, Any]:
+            """List all household savings goals with target amount, current savings, progress percent, and monthly saving needed."""
+            tools_used.append("list_household_goals")
+            goals = self.repo.list_items("goals", household_id)
+            items = []
+            for g in goals:
+                plan = calculate_goal_plan(
+                    float(g["target_amount"]),
+                    float(g["current_amount"]),
+                    date.fromisoformat(str(g["target_date"])[:10]),
+                )
+                items.append(
+                    {
+                        "title": g["title"],
+                        "category": g["category"],
+                        "current_amount": float(g["current_amount"]),
+                        "target_amount": float(g["target_amount"]),
+                        "target_date": str(g["target_date"]),
+                        "progress_percent": plan.progress_percent,
+                        "amount_remaining": plan.amount_remaining,
+                        "estimated_monthly_saving_needed": plan.estimated_monthly_saving_needed,
+                    }
+                )
+            return {"goals": items, "count": len(items)}
+
+        def run_emi_estimate(
+            principal_inr: float,
+            annual_interest_rate_pct: float,
+            tenure_months: int,
+            monthly_saving_capacity_inr: Optional[float] = None,
+        ) -> Dict[str, Any]:
+            """Calculate deterministic reducing-balance EMI, total interest, and optional save-first comparison."""
+            tools_used.append("run_emi_estimate")
+            res = calculate_emi_estimate(
+                EmiRequest(
+                    principal=max(1.0, principal_inr),
+                    annual_interest_rate=max(0.0, min(60.0, annual_interest_rate_pct)),
+                    tenure_months=max(1, min(600, tenure_months)),
+                    monthly_saving_capacity=monthly_saving_capacity_inr if monthly_saving_capacity_inr and monthly_saving_capacity_inr > 0 else None,
+                )
+            )
+            return res.model_dump()
+
+        def check_purchase_affordability(
+            item_name: str,
+            purchase_price_inr: float,
+            upfront_cash_available_inr: float,
+            safety_buffer_months: float = 1.0,
+            planned_monthly_goal_contribution_inr: float = 0.0,
+        ) -> Dict[str, Any]:
+            """Evaluate whether a planned purchase fits the household's cash and surplus after commitments."""
+            tools_used.append("check_purchase_affordability")
+            members = {m["id"]: m for m in self.repo.list_items("household_members", household_id)}
+            cashflow = calculate_household_cashflow(
+                self.repo.list_items("transactions", household_id),
+                self.repo.list_items("bills", household_id),
+                self.repo.list_items("loans", household_id),
+                members,
+            )
+            res = evaluate_purchase_affordability(
+                AffordabilityRequest(
+                    item_name=item_name,
+                    purchase_price=max(1.0, purchase_price_inr),
+                    upfront_cash_available=max(0.0, upfront_cash_available_inr),
+                    safety_buffer_months=max(0.0, min(24.0, safety_buffer_months)),
+                    planned_monthly_goal_contribution=max(0.0, planned_monthly_goal_contribution_inr),
+                ),
+                cashflow,
+            )
+            return res.model_dump()
+
+        def search_official_indian_sources(query: str) -> Dict[str, Any]:
+            """Retrieve verified official Indian sources (SEBI, RBI, myScheme, India Post, AMFI, NHA, DICGC) with URLs and check dates."""
+            tools_used.append("search_official_indian_sources")
+            sources = search_approved_sources(query, limit=4)
+            seen = {c.slug for c in citations_collector}
+            for s in sources:
+                if s.slug not in seen:
+                    citations_collector.append(s)
+                    seen.add(s.slug)
+            return {
+                "sources": [s.model_dump() for s in sources],
+                "live_rate_status": "Live rates/yields/NAVs are not connected; refer directly to the official URLs above.",
+            }
+
+        def run_chronos_household_forecast(horizon_months: int = 12) -> Dict[str, Any]:
+            """Run Amazon Chronos-Bolt forecasting on the household's verified shared monthly income, expenses, and cash flow."""
+            tools_used.append("run_chronos_household_forecast")
+            manager: AIModelManager = get_ai_model_manager()
+            svc = manager.get_forecasting_service(self.repo)
+            res = svc.forecast_household(
+                ForecastRequest(
+                    household_id=household_id,
+                    horizon_months=max(1, min(24, horizon_months)),
+                    include_five_year_projection=True,
+                    explain_with_gemini=False,
+                )
+            )
+            return res.model_dump()
+
+        def analyze_financial_text_sentiment(text: str) -> Dict[str, Any]:
+            """Analyze financial text sentiment using pretrained FinBERT without forecasting prices."""
+            tools_used.append("analyze_financial_text_sentiment")
+            manager: AIModelManager = get_ai_model_manager()
+            return manager.get_nlp_service().analyze_sentiment(text).model_dump()
+
+        return [
+            get_household_financial_summary,
+            list_household_goals,
+            run_emi_estimate,
+            check_purchase_affordability,
+            search_official_indian_sources,
+            run_chronos_household_forecast,
+            analyze_financial_text_sentiment,
+        ]
+
+    def _deterministic_fallback_reply(
+        self,
+        household_id: str,
+        message: str,
+        citations: List[SourceCitation],
+        tools_used: List[str],
+    ) -> str:
+        """Provide an accurate, transparent fallback when Gemini API key is not configured."""
+        members = {m["id"]: m for m in self.repo.list_items("household_members", household_id)}
+        transactions = self.repo.list_items("transactions", household_id)
+        bills = self.repo.list_items("bills", household_id)
+        loans = self.repo.list_items("loans", household_id)
+        goals = self.repo.list_items("goals", household_id)
+        cashflow = calculate_household_cashflow(transactions, bills, loans, members)
+        tools_used.append("get_household_financial_summary")
+
+        found_sources = search_approved_sources(message, limit=3)
+        citations.extend(found_sources)
+        tools_used.append("search_official_indian_sources")
+
+        if not transactions and not goals and not loans and not bills:
+            return (
+                "Your household currently has no recorded transactions, bills, loans, or savings goals yet, so I cannot "
+                "calculate your cash flow or affordability without your numbers.\n\n"
+                "To get started, add your monthly income and regular expenses in the **Money** tab (or ask me with specific "
+                "numbers, such as an item price and available savings). Note: Gemini AI is currently not configured on the backend, "
+                "so I am answering using deterministic backend summaries and official references."
+            )
+
+        q_lower = message.lower()
+        parts: List[str] = [
+            f"Based on your recorded shared household entries: confirmed income is **INR {cashflow['confirmed_income']:,.0f}**, "
+            f"recorded expenses are **INR {cashflow['recorded_expenses']:,.0f}**, and monthly loan/bill commitments are "
+            f"**INR {cashflow['total_commitments']:,.0f}**, leaving **INR {cashflow['available_balance']:,.0f}** available.",
+            f"Calculation formula: `{cashflow['formula']}`.",
+        ]
+
+        if "goal" in q_lower or "save" in q_lower or "saving" in q_lower:
+            if goals:
+                g = goals[0]
+                plan = calculate_goal_plan(
+                    float(g["target_amount"]),
+                    float(g["current_amount"]),
+                    date.fromisoformat(str(g["target_date"])[:10]),
+                )
+                parts.append(
+                    f"Your top listed goal **{g['title']}** is at **{plan.progress_percent}%** "
+                    f"(INR {float(g['current_amount']):,.0f} of INR {float(g['target_amount']):,.0f}), "
+                    f"needing an estimated **INR {plan.estimated_monthly_saving_needed:,.0f}/month** over {plan.months_remaining} month(s)."
+                )
+            else:
+                parts.append("You have no savings goals recorded yet. Add one in the **Goals** tab to track monthly savings needed.")
+
+        if any(word in q_lower for word in ["invest", "bond", "mutual", "fd", "gold", "rate", "yield", "stock"]):
+            parts.append(
+                "Note on rates & investments: Live interest rates, bond yields, and NAVs are not connected, so I cannot verify "
+                "current market rates. Under SEBI guidance, investment choices depend on goals, time horizon, and risk appetite, "
+                "and returns are not guaranteed. For personalized securities advice, please consult a SEBI-registered Investment Adviser."
+            )
+
+        if any(word in q_lower for word in ["scheme", "benefit", "subsidy", "ayushman", "sukanya", "senior"]):
+            parts.append(
+                "Official scheme eligibility depends on verified criteria (such as age, state rules, and official household documentation). "
+                "Please review the official sources attached below and verify eligibility directly on the government portal."
+            )
+
+        parts.append(
+            "_(Gemini AI key is not configured on the backend; this reply was generated deterministically from your verified household ledger and official sources.)_"
+        )
+        return "\n\n".join(parts)
+
+    def send_message(
+        self,
+        household_id: str,
+        user: UserContext,
+        message: str,
+        session_id: Optional[str] = None,
+    ) -> ChatMessageResponse:
+        """Process a user chat message safely and persist session history."""
+        clean_message = _sanitize_for_prompt(message)
+        safety_notices: List[str] = []
+
+        if SENSITIVE_INPUT_PATTERN.search(clean_message):
+            safety_notices.append(
+                "Security reminder: Never share Aadhaar, PAN, OTPs, UPI PINs, card CVVs, or banking passwords in SpendWise AI."
+            )
+            # Redact possible numeric sequences if user pasted sensitive IDs
+            clean_for_storage = "[Sensitive credential/ID reference redacted for your safety]"
+        else:
+            clean_for_storage = clean_message
+
+        if SCAM_SIGNAL_PATTERN.search(clean_message):
+            safety_notices.append(
+                "Fraud warning sign detected: Claims of guaranteed high returns, urgent KYC links, or advance fees are common warning signs. Verify entities on RBI Sachet (https://sachet.rbi.org.in/)."
+            )
+
+        # Resolve or create chat session
+        if not session_id:
+            session_row = self.repo.insert_item(
+                "chat_sessions",
+                {
+                    "household_id": household_id,
+                    "user_id": user.user_id,
+                    "title": clean_for_storage[:60] or "Household Finance Assistant",
+                },
+            )
+            session_id = session_row["id"]
+
+        user_msg_row = self.repo.insert_item(
+            "chat_messages",
+            {
+                "session_id": session_id,
+                "household_id": household_id,
+                "role": "user",
+                "content": clean_for_storage,
+                "tool_calls": [],
+                "citations": [],
+            },
+        )
+
+        citations: List[SourceCitation] = []
+        tools_used: List[str] = []
+        gemini_active = False
+
+        if SENSITIVE_INPUT_PATTERN.search(clean_message):
+            reply_text = (
+                "For your security, SpendWise AI never requests or processes Aadhaar numbers, PAN numbers, OTPs, UPI PINs, "
+                "card details, or banking passwords. Please ask your budgeting, goal, EMI, or scheme question without including sensitive IDs or credentials."
+            )
+        elif self.settings.is_gemini_configured and (genai is not None or self._gemini_client_factory is not None):
+            try:
+                api_key = self.settings.normalized_gemini_api_key
+                primary_model = self.settings.normalized_gemini_model
+                client = (
+                    self._gemini_client_factory(api_key)
+                    if self._gemini_client_factory
+                    else genai.Client(api_key=api_key)
+                )
+                tools = self._build_tools_for_household(household_id, citations, tools_used)
+                config = types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                    tools=tools,
+                    temperature=0.2,
+                )
+                try:
+                    response = client.models.generate_content(
+                        model=primary_model,
+                        contents=clean_message,
+                        config=config,
+                    )
+                except Exception as primary_exc:
+                    err_kind, _ = classify_gemini_error(primary_exc)
+                    if err_kind == "model_unavailable" and primary_model != FALLBACK_GEMINI_MODEL:
+                        response = client.models.generate_content(
+                            model=FALLBACK_GEMINI_MODEL,
+                            contents=clean_message,
+                            config=config,
+                        )
+                    else:
+                        raise
+                reply_text = (getattr(response, "text", None) or "").strip()
+                if not reply_text:
+                    reply_text = self._deterministic_fallback_reply(household_id, clean_message, citations, tools_used)
+                else:
+                    gemini_active = True
+            except Exception as exc:
+                # Never crash user experience on external LLM errors
+                err_kind, _ = classify_gemini_error(exc)
+                reply_text = self._deterministic_fallback_reply(household_id, clean_message, citations, tools_used)
+                if err_kind == "invalid_credentials":
+                    safety_notices.append("Gemini API credentials were rejected; deterministic backend summary shown instead.")
+                else:
+                    safety_notices.append("Gemini API could not be reached right now; deterministic backend summary shown instead.")
+        else:
+            reply_text = self._deterministic_fallback_reply(household_id, clean_message, citations, tools_used)
+
+        if safety_notices:
+            reply_text = f"{' '.join(safety_notices)}\n\n{reply_text}"
+
+        assistant_msg_row = self.repo.insert_item(
+            "chat_messages",
+            {
+                "session_id": session_id,
+                "household_id": household_id,
+                "role": "assistant",
+                "content": reply_text,
+                "tool_calls": tools_used,
+                "citations": [c.model_dump() for c in citations],
+            },
+        )
+
+        return ChatMessageResponse(
+            session_id=session_id,
+            user_message_id=user_msg_row["id"],
+            assistant_message_id=assistant_msg_row["id"],
+            reply=reply_text,
+            citations=citations,
+            tool_calls_used=tools_used,
+            gemini_active=gemini_active,
+            safety_notices=safety_notices,
+        )

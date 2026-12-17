@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-cloud: #F7F9FC;
+  --text-navy: #0B1F3A;
+  --action-green: #0F7A55;
+  --border-mist: #DCE3EE;
+  --surface-white: #FFFFFF;
+  --error-red: #B91C1C;
+}
+
+body {
+  background-color: #F7F9FC;
+  color: #0B1F3A;
+}
+
+/* Custom utility classes strictly enforcing the design palette */
+.card-surface {
+  background-color: #FFFFFF;
+  border: 1px solid #DCE3EE;
+  border-radius: 0.75rem;
+}
+
+.btn-primary {
+  background-color: #0F7A55;
+  color: #FFFFFF;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  transition: opacity 0.15s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: #FFFFFF;
+  color: #0B1F3A;
+  border: 1px solid #DCE3EE;
+  border-radius: 0.5rem;
+  font-weight: 500;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #F7F9FC;
+}
+
+.input-field {
+  background-color: #FFFFFF;
+  color: #0B1F3A;
+  border: 1px solid #DCE3EE;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  width: 100%;
+}
+
+.input-field:focus {
+  outline: 2px solid #0F7A55;
+  outline-offset: -1px;
+}
