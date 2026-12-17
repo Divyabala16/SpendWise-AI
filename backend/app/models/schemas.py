@@ -538,4 +538,5 @@ class ChatMessageResponse(BaseModel):
     citations: List[SourceCitation] = Field(default_factory=list)
     tool_calls_used: List[str] = Field(default_factory=list)
     gemini_active: bool = False
+    model_used: Optional[str] = None
     safety_notices: List[str] = Field(default_factory=list)

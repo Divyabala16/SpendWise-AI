@@ -1,6 +1,10 @@
 """FastAPI endpoints for SpendWise AI's pretrained model layer (Chronos-Bolt, FinBERT, FinGPT)."""
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
+
+logger = logging.getLogger(__name__)
 
 from app.ai_models.model_manager import AIModelManager, get_ai_model_manager
 from app.ai_models.schemas import (
@@ -36,10 +40,19 @@ def run_household_forecast(
     repo: SpendWiseRepository = Depends(get_repository),
     manager: AIModelManager = Depends(get_ai_model_manager),
 ) -> ForecastResponse:
-    """Generate 12-month Chronos-Bolt forecasts and 5-year scenario projections from authorized household history."""
+    """Generate Chronos-Bolt forecasts (up to 24m) and 5-year scenario projections from authorized household history."""
     assert_household_access(payload.household_id, user, repo)
-    service = manager.get_forecasting_service(repo)
-    return service.forecast_household(payload)
+    try:
+        service = manager.get_forecasting_service(repo)
+        return service.forecast_household(payload)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Unhandled error during /ai-models/forecast for household %s", payload.household_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "FORECAST_ERROR", "message": "Unable to generate household financial forecast."},
+        ) from exc
 
 
 @router.post("/sentiment", response_model=SentimentResponse)

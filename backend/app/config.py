@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     # AI Model Layer (Chronos-Bolt, FinBERT, FinGPT)
     chronos_model_id: str = "amazon/chronos-bolt-small"
@@ -67,7 +67,8 @@ class Settings(BaseSettings):
 
     @property
     def normalized_gemini_model(self) -> str:
-        return (self.gemini_model or "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        cleaned = (self.gemini_model or "gemini-3.5-flash-lite").strip().strip('"').strip("'")
+        return cleaned or "gemini-3.5-flash-lite"
 
     @property
     def is_gemini_configured(self) -> bool:

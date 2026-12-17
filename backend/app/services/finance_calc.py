@@ -101,6 +101,18 @@ def calculate_household_cashflow(
         else:
             upcoming_bill_commitments += amt
 
+    double_count_warning: Optional[str] = None
+    for tx in transactions:
+        if tx.get("type") == "expense":
+            cat_lower = str(tx.get("category") or "").lower()
+            desc_lower = str(tx.get("description") or "").lower()
+            if loans and ("emi" in cat_lower or "loan repayment" in desc_lower):
+                double_count_warning = (
+                    "Note: At least one recorded expense transaction mentions EMI/loan repayment; "
+                    "verify it is not also duplicated in active Loans."
+                )
+                break
+
     total_commitments = monthly_loan_emis + upcoming_bill_commitments
     available_after_expenses = confirmed_income - recorded_expenses
     available_after_commitments = confirmed_income - recorded_expenses - total_commitments
@@ -112,10 +124,67 @@ def calculate_household_cashflow(
         "upcoming_bill_commitments": _round_inr(upcoming_bill_commitments),
         "total_commitments": _round_inr(total_commitments),
         "available_after_expenses": _round_inr(available_after_expenses),
+        "available_after_commitments": _round_inr(available_after_commitments),
         "available_balance": _round_inr(available_after_commitments),
         "private_entries_excluded_count": private_excluded_count,
+        "double_counting_note": double_count_warning
+        or "Recorded expenses exclude listed loan EMIs and unpaid bills; commitments are subtracted once.",
         "category_totals": {k: _round_inr(v) for k, v in sorted(category_totals.items(), key=lambda item: -item[1])},
         "formula": "Available Balance = Confirmed Shared Income - Shared Recorded Expenses - (Active Loan EMIs + Monthly-Equivalent Unpaid Bills)",
+    }
+
+
+def calculate_goal_commitments_summary(
+    goals: Iterable[Dict[str, Any]],
+    cashflow: Dict[str, Any],
+    as_of_date: Optional[date] = None,
+) -> Dict[str, Any]:
+    """Summarize active savings goal monthly requirements and remaining unallocated cash."""
+    today = as_of_date or date.today()
+    active_plans: List[Dict[str, Any]] = []
+    total_current_savings = 0.0
+    total_monthly_needed = 0.0
+
+    for g in goals:
+        if g.get("status", "active") == "completed":
+            continue
+        current_amt = float(g.get("current_amount", 0.0))
+        target_amt = float(g.get("target_amount", 0.0))
+        raw_date = str(g.get("target_date") or today.isoformat())[:10]
+        plan = calculate_goal_plan(
+            target_amount=target_amt,
+            current_amount=current_amt,
+            target_date=date.fromisoformat(raw_date),
+            as_of_date=today,
+        )
+        total_current_savings += current_amt
+        total_monthly_needed += plan.estimated_monthly_saving_needed
+        active_plans.append(
+            {
+                "title": g.get("title", "Goal"),
+                "category": g.get("category", "General"),
+                "current_amount": _round_inr(current_amt),
+                "target_amount": _round_inr(target_amt),
+                "target_date": raw_date,
+                "months_remaining": plan.months_remaining,
+                "estimated_monthly_saving_needed": plan.estimated_monthly_saving_needed,
+            }
+        )
+
+    avail_after_expenses = float(cashflow.get("available_after_expenses", 0.0))
+    avail_after_commitments = float(cashflow.get("available_balance", 0.0))
+    monthly_req_rounded = _round_inr(total_monthly_needed)
+    remaining_after_goals = _round_inr(avail_after_commitments - monthly_req_rounded)
+
+    return {
+        "active_goals_count": len(active_plans),
+        "total_existing_goal_savings": _round_inr(total_current_savings),
+        "monthly_goal_requirements": monthly_req_rounded,
+        "income_minus_recorded_expenses": _round_inr(avail_after_expenses),
+        "income_minus_expenses_and_commitments": _round_inr(avail_after_commitments),
+        "remaining_cash_after_goals": remaining_after_goals,
+        "goal_plans": active_plans,
+        "formula": "Remaining Cash After Goals = Available Balance After Commitments - Sum(Active Goal Monthly Saving Needed)",
     }
 
 

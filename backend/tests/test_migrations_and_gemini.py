@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 from app.config import BACKEND_ENV_FILE, Settings
 from app.models.schemas import UserContext
-from app.services.chat_service import ChatService, classify_gemini_error, verify_gemini_configuration
+from app.services.chat_service import (
+    ChatService,
+    classify_gemini_error,
+    clear_unavailable_gemini_models_cache,
+    verify_gemini_configuration,
+)
 from app.services.repository import DEMO_HOUSEHOLD_ID, DEMO_USER_ID, SpendWiseRepository
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -166,6 +171,7 @@ def test_gemini_config_placeholder_and_normalization() -> None:
 
 
 def test_verify_gemini_configuration_distinguishes_outcomes() -> None:
+    clear_unavailable_gemini_models_cache()
     # 1. Missing credentials
     missing = verify_gemini_configuration(Settings(gemini_api_key="your-gemini-api-key"))
     assert missing["configured"] is False
@@ -220,7 +226,8 @@ def test_verify_gemini_configuration_distinguishes_outcomes() -> None:
     assert fb["configured_model"] == "gemini-2.5-flash"
     assert fb["working_model"] == "gemini-3.5-flash-lite"
 
-    # 5. Direct success
+    # 5. Direct success (after clearing unavailable-model cache)
+    clear_unavailable_gemini_models_cache()
     class OkClient:
         class models:
             @staticmethod
@@ -236,6 +243,7 @@ def test_verify_gemini_configuration_distinguishes_outcomes() -> None:
 
 
 def test_chat_service_falls_back_on_404_and_flags_bad_key() -> None:
+    clear_unavailable_gemini_models_cache()
     models_tried = []
 
     class FallbackChatModels:
@@ -257,7 +265,15 @@ def test_chat_service_falls_back_on_404_and_flags_bad_key() -> None:
     )
     resp = service.send_message(DEMO_HOUSEHOLD_ID, user, "How is my monthly cashflow?")
     assert resp.gemini_active is True
+    assert resp.model_used == "gemini-3.5-flash-lite"
     assert models_tried == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
+
+    # Second call with same key must NOT retry already-unavailable gemini-2.5-flash
+    models_tried.clear()
+    resp2 = service.send_message(DEMO_HOUSEHOLD_ID, user, "How are my goals?")
+    assert resp2.gemini_active is True
+    assert resp2.model_used == "gemini-3.5-flash-lite"
+    assert models_tried == ["gemini-3.5-flash-lite"]
 
     class InvalidKeyChatModels:
         def generate_content(self, model, contents, config):
@@ -272,5 +288,39 @@ def test_chat_service_falls_back_on_404_and_flags_bad_key() -> None:
     )
     bad_resp = bad_service.send_message(DEMO_HOUSEHOLD_ID, user, "How is my monthly cashflow?")
     assert bad_resp.gemini_active is False
+    assert bad_resp.model_used is None
     assert any("credentials were rejected" in n.lower() for n in bad_resp.safety_notices)
+    assert "not configured" not in bad_resp.reply.lower()
     assert classify_gemini_error(OSError("timeout"))[0] == "network_error"
+
+
+def test_chat_tools_have_concrete_runtime_annotations_for_genai_afc() -> None:
+    """Guard against PEP 563 string annotations breaking google-genai automatic function calling."""
+    from google.genai import _extra_utils
+
+    settings = Settings(demo_mode=True)
+    repo = SpendWiseRepository(settings, use_memory=True)
+    svc = ChatService(settings=settings, repo=repo)
+    tools = {t.__name__: t for t in svc._build_tools_for_household(DEMO_HOUSEHOLD_ID, [], [])}
+
+    for name, fn in tools.items():
+        for param, ann in fn.__annotations__.items():
+            assert not isinstance(ann, str), f"{name}.{param} annotation must not be a string ({ann!r})"
+
+    emi_out = _extra_utils.invoke_function_from_dict_args(
+        {"principal_inr": 500000, "annual_interest_rate_pct": 9.0, "tenure_months": 36},
+        tools["run_emi_estimate"],
+    )
+    assert emi_out["estimated_monthly_emi"] > 0
+
+    afford_out = _extra_utils.invoke_function_from_dict_args(
+        {"item_name": "Laptop", "purchase_price_inr": 80000, "upfront_cash_available_inr": 120000},
+        tools["check_purchase_affordability"],
+    )
+    assert "can_afford_outright" in afford_out
+
+    src_out = _extra_utils.invoke_function_from_dict_args(
+        {"query": "SEBI"},
+        tools["search_official_indian_sources"],
+    )
+    assert len(src_out["sources"]) >= 1

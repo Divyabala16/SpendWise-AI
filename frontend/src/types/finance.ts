@@ -390,6 +390,7 @@ export interface ChatResponse {
   citations: SourceCitation[];
   tool_calls_used: string[];
   gemini_active: boolean;
+  model_used?: string | null;
   safety_notices: string[];
 }
 

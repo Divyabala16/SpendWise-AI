@@ -32,7 +32,7 @@ class AIModelsStatusResponse(BaseModel):
 
 class ForecastRequest(BaseModel):
     household_id: str = Field(..., min_length=1)
-    horizon_months: int = Field(default=12, ge=1, le=24)
+    horizon_months: int = Field(default=12, ge=1, le=60)
     include_five_year_projection: bool = True
     assumed_annual_return_pct: float = Field(default=6.0, ge=0.0, le=30.0)
     assumed_inflation_pct: float = Field(default=5.0, ge=0.0, le=25.0)
@@ -59,11 +59,16 @@ class FiveYearYearPoint(BaseModel):
     total_contributed: float
     estimated_nominal_value: float
     estimated_real_value: float
+    projected_annual_commitments: Optional[float] = None
+    projected_unallocated_surplus: Optional[float] = None
+    active_loans_remaining_count: Optional[int] = None
 
 
 class FiveYearProjectionResult(BaseModel):
-    label: str = "5-year illustrative scenario using Chronos-Bolt 12-month median savings baseline and explicit user assumptions (not a guarantee)"
+    label: str = "5-year illustrative scenario combining Chronos-Bolt baseline, verified commitments/loans/goals, and explicit user assumptions (not a guarantee)"
     starting_monthly_savings_baseline: float
+    verified_baseline: Optional[Dict[str, Any]] = None
+    monthly_projection_preview: List[Dict[str, Any]] = Field(default_factory=list)
     assumptions: List[str]
     formula: str
     yearly_series: List[FiveYearYearPoint]
@@ -84,6 +89,7 @@ class ForecastResponse(BaseModel):
     five_year_projection: Optional[FiveYearProjectionResult] = None
     data_warnings: List[str] = Field(default_factory=list)
     gemini_explanation: Optional[str] = None
+    error_detail: Optional[str] = None
     disclaimer: str
 
 

@@ -240,3 +240,159 @@ def test_ai_models_endpoints_auth_isolation_empty_data_and_validation(tmp_path) 
     assert fa.json()["fingpt_result"]["status"] == "model_unavailable"
 
     app.dependency_overrides.clear()
+
+
+def test_forecast_horizons_gaps_zero_loans_goals_and_calculations(tmp_path) -> None:
+    import math
+    import torch
+    from app.ai_models.forecasting.forecasting_service import (
+        ForecastingService,
+        aggregate_monthly_series_with_metadata,
+    )
+    from app.ai_models.schemas import ForecastRequest
+    from app.services.finance_calc import calculate_goal_commitments_summary, calculate_household_cashflow
+
+    settings = Settings(demo_mode=True, ai_model_cache_dir=str(tmp_path))
+    repo = SpendWiseRepository(settings, use_memory=True)
+
+    # Verify exact Section 7 financial calculations on demo household
+    members = {m["id"]: m for m in repo.list_items("household_members", DEMO_HOUSEHOLD_ID)}
+    txs = repo.list_items("transactions", DEMO_HOUSEHOLD_ID)
+    bills = repo.list_items("bills", DEMO_HOUSEHOLD_ID)
+    loans = repo.list_items("loans", DEMO_HOUSEHOLD_ID)
+    goals = repo.list_items("goals", DEMO_HOUSEHOLD_ID)
+    cf = calculate_household_cashflow(txs, bills, loans, members)
+    assert cf["confirmed_income"] == 160000.0
+    assert cf["recorded_expenses"] == 73150.0
+    assert cf["total_commitments"] == 42396.67
+    assert cf["available_after_expenses"] == 86850.0
+    assert cf["available_balance"] == 44453.33
+
+    goal_sum = calculate_goal_commitments_summary(goals, cf)
+    assert goal_sum["active_goals_count"] == 3
+    assert goal_sum["total_existing_goal_savings"] == 600000.0
+    assert abs(goal_sum["monthly_goal_requirements"] - 37263.89) <= 1.0
+    assert abs(goal_sum["remaining_cash_after_goals"] - (44453.33 - goal_sum["monthly_goal_requirements"])) <= 0.01
+
+    chronos = ChronosBoltModel(cache_dir=resolve_cache_dir(str(tmp_path)))
+
+    class EchoGrossPipeline:
+        def predict_quantiles(self, inputs, prediction_length, quantile_levels):
+            _ = quantile_levels
+            last_val = float(inputs[-1].item())
+            data = [[[round(last_val * 0.9, 2), last_val, round(last_val * 1.1, 2)] for _ in range(prediction_length)]]
+            return torch.tensor(data), torch.tensor([[last_val] * prediction_length])
+
+    chronos._torch = torch
+    chronos._pipeline = EchoGrossPipeline()
+    chronos._loaded = True
+
+    svc = ForecastingService(chronos=chronos, repo=repo, settings=settings)
+
+    # 1, 6, 12 month horizons + commitment subtraction + 5-year loan payoff awareness
+    for h in (1, 6, 12):
+        res = svc.forecast_household(ForecastRequest(household_id=DEMO_HOUSEHOLD_ID, horizon_months=h))
+        assert res.status == "ok"
+        assert res.horizon_months == h
+        assert len(res.cashflow_forecast.forecast) == h
+        # Month 1 net cashflow = 86,850 gross - 42,396.67 commitments = 44,453.33
+        assert res.cashflow_forecast.forecast[0].median == 44453.33
+
+    # 5-year outlook (60 requested months -> Chronos capped at 24m + explicit warning + 5y yearly breakdown)
+    res_5y = svc.forecast_household(
+        ForecastRequest(household_id=DEMO_HOUSEHOLD_ID, horizon_months=60, include_five_year_projection=True)
+    )
+    assert res_5y.status == "ok"
+    assert res_5y.horizon_months == 24
+    assert any("24 months" in w for w in res_5y.data_warnings)
+    assert res_5y.five_year_projection is not None
+    assert len(res_5y.five_year_projection.yearly_series) == 5
+    # Year 1 has 2 active loans; Year 2 drops EV loan (remaining_months=15 -> 1 active loan left)
+    assert res_5y.five_year_projection.yearly_series[0].active_loans_remaining_count == 2
+    assert res_5y.five_year_projection.yearly_series[1].active_loans_remaining_count == 1
+    assert res_5y.five_year_projection.verified_baseline["available_after_commitments"] == 44453.33
+
+    # Incomplete calendar months gap filling + negative cashflow handling
+    gap_txs = [
+        {"member_id": None, "type": "income", "amount": 50000, "transaction_date": "2026-09-05", "is_private": False},
+        {"member_id": None, "type": "expense", "amount": 60000, "transaction_date": "2026-09-10", "is_private": False},
+        {"member_id": None, "type": "income", "amount": 55000, "transaction_date": "2026-12-05", "is_private": False},
+    ]
+    g_months, g_series, _excl, g_filled = aggregate_monthly_series_with_metadata(gap_txs, {})
+    assert g_months == ["2026-09", "2026-10", "2026-11", "2026-12"]
+    assert g_filled == 2
+    assert g_series["cashflow"][0] == -10000.0
+
+    # Zero-loan household
+    zero_loan_house = repo.create_household(DEMO_USER_ID, "Ananya", {"name": "Zero Loan Household"})
+    repo.insert_item(
+        "transactions",
+        {
+            "household_id": zero_loan_house["id"],
+            "member_id": None,
+            "type": "income",
+            "category": "Salary",
+            "amount": 80000.0,
+            "transaction_date": "2026-12-01",
+            "is_private": False,
+        },
+    )
+    zl_res = svc.forecast_household(ForecastRequest(household_id=zero_loan_house["id"], horizon_months=6))
+    assert zl_res.status == "ok"
+    assert zl_res.five_year_projection.verified_baseline["monthly_loan_emis"] == 0.0
+    assert zl_res.cashflow_forecast.forecast[0].median == 80000.0
+
+    # Invalid series inputs rejected explicitly
+    with pytest.raises(ValueError):
+        chronos.forecast_series([100.0, float("nan")], prediction_length=6)
+    with pytest.raises(ValueError):
+        chronos.forecast_series([100.0], prediction_length=0)
+    with pytest.raises(ValueError):
+        chronos.forecast_series([100.0], prediction_length=61)
+
+
+def test_chronos_load_failure_is_logged_and_handled_without_fake_forecast(tmp_path, caplog) -> None:
+    import logging
+    from app.ai_models.forecasting.forecasting_service import ForecastingService
+    from app.ai_models.schemas import ForecastRequest
+    from app.services.chat_service import ChatService
+
+    settings = Settings(demo_mode=True, gemini_api_key="key-123", gemini_model="gemini-3.5-flash-lite", ai_model_cache_dir=str(tmp_path))
+    repo = SpendWiseRepository(settings, use_memory=True)
+
+    broken_chronos = ChronosBoltModel(cache_dir=resolve_cache_dir(str(tmp_path)))
+
+    def fail_ensure():
+        raise RuntimeError("Simulated Chronos weight load failure")
+
+    broken_chronos.ensure_loaded = fail_ensure  # type: ignore[method-assign]
+    svc = ForecastingService(chronos=broken_chronos, repo=repo, settings=settings)
+
+    with caplog.at_level(logging.ERROR):
+        fc = svc.forecast_household(ForecastRequest(household_id=DEMO_HOUSEHOLD_ID, horizon_months=12))
+
+    assert fc.status == "model_unavailable"
+    assert "Simulated Chronos weight load failure" in (fc.error_detail or "")
+    assert fc.income_forecast is None
+    assert "Chronos-Bolt forecasting failed" in caplog.text
+
+    # ChatService invokes tool and Gemini handles model_unavailable without faking forecast values
+    class FakeModels:
+        def generate_content(self, model, contents, config):
+            fc_tool = next(t for t in config.tools if t.__name__ == "run_chronos_household_forecast")
+            tool_out = fc_tool(horizon_months=12)
+            assert tool_out["status"] == "model_unavailable"
+            return SimpleNamespace(text="Forecasting model is currently unavailable; here are your verified baseline figures.")
+
+    manager = get_ai_model_manager()
+    orig_chronos = manager._chronos
+    manager._chronos = broken_chronos
+    try:
+        chat = ChatService(settings=settings, repo=repo, gemini_client_factory=lambda _k: SimpleNamespace(models=FakeModels()))
+        user = UserContext(user_id=DEMO_USER_ID, display_name="Ananya", is_demo_user=True)
+        resp = chat.send_message(DEMO_HOUSEHOLD_ID, user, "Give me a 12-month forecast.")
+        assert resp.gemini_active is True
+        assert "run_chronos_household_forecast" in resp.tool_calls_used
+        assert "unavailable" in resp.reply.lower()
+    finally:
+        manager._chronos = orig_chronos

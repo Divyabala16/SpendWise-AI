@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Bot, ExternalLink, Send, ShieldAlert, X } from 'lucide-react';
 import { api } from '../lib/api';
 import type { SourceCitation } from '../types/finance';
+import { SafeMarkdown } from './SafeMarkdown';
 
 interface ChatItem {
   id: string;
@@ -11,6 +12,7 @@ interface ChatItem {
   toolCalls?: string[];
   safetyNotices?: string[];
   geminiActive?: boolean;
+  modelUsed?: string | null;
 }
 
 interface ChatDrawerProps {
@@ -64,6 +66,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
           toolCalls: res.tool_calls_used,
           safetyNotices: res.safety_notices,
           geminiActive: res.gemini_active,
+          modelUsed: res.model_used,
         },
       ]);
     } catch (err) {
@@ -145,12 +148,22 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
               }`}
             >
               <div className="mb-1 flex items-center justify-between text-xs font-semibold text-[#0B1F3A]/60">
-                <span>{msg.role === 'user' ? 'You' : 'SpendWise AI'}</span>
+                <span>
+                  {msg.role === 'user'
+                    ? 'You'
+                    : msg.geminiActive
+                    ? `SpendWise AI (${msg.modelUsed || 'Gemini'})`
+                    : 'SpendWise AI (Deterministic Fallback)'}
+                </span>
                 {msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 && (
                   <span>Tools: {msg.toolCalls.join(', ')}</span>
                 )}
               </div>
-              <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+              {msg.role === 'assistant' ? (
+                <SafeMarkdown content={msg.content} />
+              ) : (
+                <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+              )}
 
               {msg.citations && msg.citations.length > 0 && (
                 <div className="mt-3 border-t border-[#DCE3EE] pt-2.5">

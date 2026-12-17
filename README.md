@@ -8,6 +8,9 @@ SpendWise AI is a full-stack household finance web application tailored for Indi
 
 - **Strict Palette & Accessible UI**: Cloud `#F7F9FC`, Bank Navy `#0B1F3A`, Growth Green `#0F7A55`, Steel Mist `#DCE3EE`, White `#FFFFFF`, and Red `#B91C1C` solely for error, loss, or overdue states.
 - **Six Main Tabs**: `Home`, `Money`, `Goals`, `Save & Benefits`, `Investments`, and `Insights`. `Family Profile` and `Settings & Privacy` live inside the top-right profile menu.
+- **AI Architecture**:
+  - **Chronos-Bolt Small** (`amazon/chronos-bolt-small`) – household income and expense forecasting (zero-shot 12-month time-series forecasts with uncertainty intervals from authorized shared household history).
+  - **Gemini AI** – conversational financial assistance grounded in verified backend tool calls and official Indian sources.
 - **Deterministic Financial Calculations**: All cash flow, goal progress, purchase affordability, reducing-balance EMI, 1-year/10-year projections, and resilience ratios run in Python (`backend/app/services/finance_calc.py`) with documented formulas and caveats. The language model never performs arithmetic.
 - **Privacy & Access Control**:
   - Private transactions (`is_private = true`) and members with `share_with_household = false` are excluded from shared household totals.
@@ -28,8 +31,9 @@ SpendWise-AI/
 │   ├── app/
 │   │   ├── main.py              # FastAPI app & exception handlers
 │   │   ├── config.py            # Typed environment settings
+│   │   ├── ai_models/           # Chronos-Bolt Small forecasting model layer
 │   │   ├── models/schemas.py    # Pydantic v2 request/response schemas
-│   │   ├── routers/             # auth, households, money, goals, insights, chat
+│   │   ├── routers/             # auth, households, money, goals, insights, chat, ai_models
 │   │   └── services/            # finance_calc, analysis, rag, repository, auth, chat_service
 │   ├── tests/                   # pytest unit & integration tests
 │   ├── requirements.txt
@@ -47,6 +51,7 @@ SpendWise-AI/
 │   │   └── 0002_rls_policies.sql
 │   └── seed.sql                 # Fictional Sharma Family demo household + official sources
 ├── docs/
+│   ├── AI_MODEL_LAYER.md
 │   └── API_CONTRACT.md
 └── .env.example
 ```

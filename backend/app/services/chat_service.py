@@ -9,11 +9,11 @@ Safety and correctness guarantees:
 - Falls back cleanly to deterministic tool-grounded summaries when GEMINI_API_KEY is not configured.
 """
 
-from __future__ import annotations
-
+import hashlib
+import logging
 import re
 from datetime import date
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from app.ai_models.model_manager import AIModelManager, get_ai_model_manager
 from app.ai_models.schemas import ForecastRequest
@@ -27,12 +27,15 @@ from app.models.schemas import (
 )
 from app.services.finance_calc import (
     calculate_emi_estimate,
+    calculate_goal_commitments_summary,
     calculate_goal_plan,
     calculate_household_cashflow,
     evaluate_purchase_affordability,
 )
 from app.services.rag import search_approved_sources
 from app.services.repository import SpendWiseRepository
+
+logger = logging.getLogger(__name__)
 
 try:
     from google import genai
@@ -63,11 +66,40 @@ STRICT RULES:
 6. Keep responses concise, structured, and ask at most one small clarifying question at a time if missing data is required.
 7. Explain how every calculation was reached (citing the formula or inputs from the tool output) and distinguish user-entered data from estimates.
 8. When referencing schemes or investment education, include the official source URL, publication/update date, and last-checked date returned by the tool.
-9. Use `run_chronos_household_forecast` for numerical time-series forecasting and `analyze_financial_text_sentiment` for financial text sentiment; explain their outputs clearly without overriding or fabricating model numbers.
+9. Whenever the user asks for a financial forecast, projection, outlook, or future cash flow (including 1-month, 6-month, 12-month, 24-month, or 5-year projections), ALWAYS call `run_chronos_household_forecast` alongside `get_household_financial_summary` and `list_household_goals`. Only call `analyze_financial_text_sentiment` when analyzing financial news or text sentiment.
+10. Never ask the user to re-enter household transactions, bills, loans, EMIs, or goals already present in the database, and never ask about unrelated purchases (such as a car loan) unless the user specifically asked about buying one.
+11. Only report a forecasting error if `run_chronos_household_forecast` returns `status != "ok"`. In forecasts and summaries, clearly separate: (A) Confirmed income minus recorded expenses (before EMIs/bills), (B) Available cash flow after active loan EMIs and unpaid bills, (C) Remaining cash after active savings goal monthly allocations, (D) Model-generated Chronos-Bolt estimates with uncertainty intervals (`lower_p10` to `upper_p90`), and (E) Estimated 5-year scenario values with assumptions and caveats (never guaranteed returns).
 """
 
 
 FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+PREFERRED_GEMINI_MODELS: Tuple[str, ...] = ("gemini-3.5-flash-lite", "gemini-3.5-flash")
+_UNAVAILABLE_GEMINI_MODELS: Set[Tuple[str, str]] = set()
+
+
+def _key_fingerprint(api_key: str) -> str:
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+def clear_unavailable_gemini_models_cache() -> None:
+    """Clear process cache of unavailable Gemini models (used by tests)."""
+    _UNAVAILABLE_GEMINI_MODELS.clear()
+
+
+def _mark_model_unavailable(api_key: str, model: str) -> None:
+    _UNAVAILABLE_GEMINI_MODELS.add((_key_fingerprint(api_key), model))
+
+
+def _candidate_gemini_models(api_key: str, primary_model: str) -> List[str]:
+    """Return ordered Gemini models, skipping models already known unavailable for this key."""
+    fp = _key_fingerprint(api_key)
+    ordered: List[str] = []
+    for candidate in (primary_model, *PREFERRED_GEMINI_MODELS):
+        if candidate and candidate not in ordered:
+            ordered.append(candidate)
+
+    available = [m for m in ordered if (fp, m) not in _UNAVAILABLE_GEMINI_MODELS]
+    return available or [m for m in PREFERRED_GEMINI_MODELS if (fp, m) not in _UNAVAILABLE_GEMINI_MODELS] or list(PREFERRED_GEMINI_MODELS)
 
 
 def _sanitize_for_prompt(text: str) -> str:
@@ -156,45 +188,54 @@ def verify_gemini_configuration(
             "message": err_msg,
         }
 
-    try:
-        resp = client.models.generate_content(model=configured_model, contents="Reply with OK")
-        text = (getattr(resp, "text", None) or "").strip()
-        return {
-            "configured": True,
-            "client_initialized": True,
-            "status": "success" if text else "empty_response",
-            "configured_model": configured_model,
-            "working_model": configured_model if text else None,
-            "message": "Gemini API request succeeded." if text else "Gemini API returned an empty response.",
-        }
-    except Exception as exc:
-        err_kind, err_msg = classify_gemini_error(exc)
-        if err_kind == "model_unavailable" and configured_model != FALLBACK_GEMINI_MODEL:
-            try:
-                fb_resp = client.models.generate_content(model=FALLBACK_GEMINI_MODEL, contents="Reply with OK")
-                fb_text = (getattr(fb_resp, "text", None) or "").strip()
-                if fb_text:
+    candidates = _candidate_gemini_models(api_key, configured_model)
+    last_kind = "api_error"
+    last_msg = "Gemini API request failed."
+    for idx, model_name in enumerate(candidates):
+        try:
+            resp = client.models.generate_content(model=model_name, contents="Reply with OK")
+            text = (getattr(resp, "text", None) or "").strip()
+            if text:
+                if model_name == configured_model and idx == 0:
                     return {
                         "configured": True,
                         "client_initialized": True,
-                        "status": "fallback_model_success",
+                        "status": "success",
                         "configured_model": configured_model,
-                        "working_model": FALLBACK_GEMINI_MODEL,
-                        "message": (
-                            f"Configured model '{configured_model}' is unavailable for this key; "
-                            f"verified live request with fallback '{FALLBACK_GEMINI_MODEL}'."
-                        ),
+                        "working_model": model_name,
+                        "message": "Gemini API request succeeded.",
                     }
-            except Exception as fb_exc:
-                err_kind, err_msg = classify_gemini_error(fb_exc)
-        return {
-            "configured": True,
-            "client_initialized": True,
-            "status": err_kind,
-            "configured_model": configured_model,
-            "working_model": None,
-            "message": err_msg,
-        }
+                return {
+                    "configured": True,
+                    "client_initialized": True,
+                    "status": "fallback_model_success",
+                    "configured_model": configured_model,
+                    "working_model": model_name,
+                    "message": (
+                        f"Configured model '{configured_model}' is unavailable for this key; "
+                        f"verified live request with '{model_name}'."
+                    ),
+                }
+            last_kind = "empty_response"
+            last_msg = "Gemini API returned an empty response."
+        except Exception as exc:
+            err_kind, err_msg = classify_gemini_error(exc)
+            last_kind, last_msg = err_kind, err_msg
+            if err_kind == "model_unavailable":
+                _mark_model_unavailable(api_key, model_name)
+                continue
+            if err_kind == "service_unavailable":
+                continue
+            break
+
+    return {
+        "configured": True,
+        "client_initialized": True,
+        "status": last_kind,
+        "configured_model": configured_model,
+        "working_model": None,
+        "message": last_msg,
+    }
 
 
 class ChatService:
@@ -217,7 +258,7 @@ class ChatService:
         """Build read-only & deterministic calculator Python tools bound to an authorized household."""
 
         def get_household_financial_summary() -> Dict[str, Any]:
-            """Get the household's verified monthly income, expenses, loan EMIs, bills, available balance, and missing data status."""
+            """Get the household's verified monthly income, expenses, loan EMIs, bills, active savings goal requirements, and remaining cash."""
             tools_used.append("get_household_financial_summary")
             members = self.repo.list_items("household_members", household_id)
             members_by_id = {m["id"]: m for m in members}
@@ -225,14 +266,33 @@ class ChatService:
             bills = self.repo.list_items("bills", household_id)
             loans = self.repo.list_items("loans", household_id)
             ious = self.repo.list_items("ious", household_id)
+            goals = self.repo.list_items("goals", household_id)
             cashflow = calculate_household_cashflow(transactions, bills, loans, members_by_id)
+            goals_summary = calculate_goal_commitments_summary(goals, cashflow)
+            active_loans = [
+                {
+                    "lender_name": l.get("lender_name"),
+                    "loan_type": l.get("loan_type"),
+                    "emi_amount": float(l.get("emi_amount", 0.0)),
+                    "remaining_months": l.get("remaining_months"),
+                }
+                for l in loans
+                if l.get("status", "active") == "active"
+            ]
             return {
                 "has_transactions": len(transactions) > 0,
                 "transaction_count": len(transactions),
-                "active_loans_count": len([l for l in loans if l.get("status") == "active"]),
+                "active_loans_count": len(active_loans),
+                "active_loans": active_loans,
                 "unpaid_bills_count": len([b for b in bills if b.get("status") != "paid"]),
                 "unsettled_ious_count": len([i for i in ious if not i.get("is_settled")]),
                 "cashflow": cashflow,
+                "goals_summary": goals_summary,
+                "verified_breakdown": {
+                    "A_income_minus_recorded_expenses": cashflow["available_after_expenses"],
+                    "B_available_after_commitments": cashflow["available_balance"],
+                    "C_remaining_cash_after_goals": goals_summary["remaining_cash_after_goals"],
+                },
                 "note": "Private member entries are excluded automatically from shared household totals.",
             }
 
@@ -321,20 +381,42 @@ class ChatService:
                 "live_rate_status": "Live rates/yields/NAVs are not connected; refer directly to the official URLs above.",
             }
 
-        def run_chronos_household_forecast(horizon_months: int = 12) -> Dict[str, Any]:
-            """Run Amazon Chronos-Bolt forecasting on the household's verified shared monthly income, expenses, and cash flow."""
+        def run_chronos_household_forecast(
+            horizon_months: int = 12,
+            include_five_year_projection: bool = True,
+        ) -> Dict[str, Any]:
+            """Run Amazon Chronos-Bolt multi-month forecast (1-24m) and 5-year outlook using existing transactions, EMIs, bills, and savings goals."""
             tools_used.append("run_chronos_household_forecast")
-            manager: AIModelManager = get_ai_model_manager()
-            svc = manager.get_forecasting_service(self.repo)
-            res = svc.forecast_household(
-                ForecastRequest(
-                    household_id=household_id,
-                    horizon_months=max(1, min(24, horizon_months)),
-                    include_five_year_projection=True,
-                    explain_with_gemini=False,
+            try:
+                safe_horizon = max(1, min(60, int(horizon_months or 12)))
+                manager: AIModelManager = get_ai_model_manager()
+                svc = manager.get_forecasting_service(self.repo)
+                res = svc.forecast_household(
+                    ForecastRequest(
+                        household_id=household_id,
+                        horizon_months=safe_horizon,
+                        include_five_year_projection=bool(include_five_year_projection),
+                        explain_with_gemini=False,
+                    )
                 )
-            )
-            return res.model_dump()
+                payload = res.model_dump()
+                payload["summary_highlights"] = {
+                    "status": res.status,
+                    "requested_horizon_months": safe_horizon,
+                    "chronos_horizon_months": res.horizon_months,
+                    "historical_months_count": res.historical_months_count,
+                    "verified_baseline": (
+                        res.five_year_projection.verified_baseline if res.five_year_projection else None
+                    ),
+                }
+                return payload
+            except Exception as exc:
+                logger.exception("run_chronos_household_forecast tool failed for household %s", household_id)
+                return {
+                    "status": "error",
+                    "error": f"Forecasting tool failed: {exc}",
+                    "note": "Explain the limitation calmly using verified backend summary figures instead of guessing.",
+                }
 
         def analyze_financial_text_sentiment(text: str) -> Dict[str, Any]:
             """Analyze financial text sentiment using pretrained FinBERT without forecasting prices."""
@@ -358,8 +440,9 @@ class ChatService:
         message: str,
         citations: List[SourceCitation],
         tools_used: List[str],
+        key_configured: bool = False,
     ) -> str:
-        """Provide an accurate, transparent fallback when Gemini API key is not configured."""
+        """Provide an accurate, transparent deterministic fallback summary."""
         members = {m["id"]: m for m in self.repo.list_items("household_members", household_id)}
         transactions = self.repo.list_items("transactions", household_id)
         bills = self.repo.list_items("bills", household_id)
@@ -372,13 +455,18 @@ class ChatService:
         citations.extend(found_sources)
         tools_used.append("search_official_indian_sources")
 
+        mode_note = (
+            "This fallback summary was generated deterministically from your verified household ledger and official references."
+            if key_configured
+            else "Gemini AI key is not configured on the backend, so I am answering using deterministic backend summaries and official references."
+        )
+
         if not transactions and not goals and not loans and not bills:
             return (
                 "Your household currently has no recorded transactions, bills, loans, or savings goals yet, so I cannot "
                 "calculate your cash flow or affordability without your numbers.\n\n"
                 "To get started, add your monthly income and regular expenses in the **Money** tab (or ask me with specific "
-                "numbers, such as an item price and available savings). Note: Gemini AI is currently not configured on the backend, "
-                "so I am answering using deterministic backend summaries and official references."
+                f"numbers, such as an item price and available savings). Note: {mode_note}"
             )
 
         q_lower = message.lower()
@@ -418,9 +506,14 @@ class ChatService:
                 "Please review the official sources attached below and verify eligibility directly on the government portal."
             )
 
-        parts.append(
-            "_(Gemini AI key is not configured on the backend; this reply was generated deterministically from your verified household ledger and official sources.)_"
-        )
+        if key_configured:
+            parts.append(
+                "_(This deterministic fallback summary was generated from your verified household ledger and official sources because Gemini AI could not complete the reply.)_"
+            )
+        else:
+            parts.append(
+                "_(Gemini AI key is not configured on the backend; this reply was generated deterministically from your verified household ledger and official sources.)_"
+            )
         return "\n\n".join(parts)
 
     def send_message(
@@ -475,6 +568,7 @@ class ChatService:
         citations: List[SourceCitation] = []
         tools_used: List[str] = []
         gemini_active = False
+        model_used: Optional[str] = None
 
         if SENSITIVE_INPUT_PATTERN.search(clean_message):
             reply_text = (
@@ -482,51 +576,69 @@ class ChatService:
                 "card details, or banking passwords. Please ask your budgeting, goal, EMI, or scheme question without including sensitive IDs or credentials."
             )
         elif self.settings.is_gemini_configured and (genai is not None or self._gemini_client_factory is not None):
+            api_key = self.settings.normalized_gemini_api_key
+            primary_model = self.settings.normalized_gemini_model
+            reply_text = ""
+            last_error_kind: Optional[str] = None
             try:
-                api_key = self.settings.normalized_gemini_api_key
-                primary_model = self.settings.normalized_gemini_model
                 client = (
                     self._gemini_client_factory(api_key)
                     if self._gemini_client_factory
                     else genai.Client(api_key=api_key)
                 )
                 tools = self._build_tools_for_household(household_id, citations, tools_used)
-                config = types.GenerateContentConfig(
-                    system_instruction=SYSTEM_INSTRUCTION,
-                    tools=tools,
-                    temperature=0.2,
-                )
-                try:
-                    response = client.models.generate_content(
-                        model=primary_model,
-                        contents=clean_message,
-                        config=config,
+                config = (
+                    types.GenerateContentConfig(
+                        system_instruction=SYSTEM_INSTRUCTION,
+                        tools=tools,
+                        temperature=0.2,
                     )
-                except Exception as primary_exc:
-                    err_kind, _ = classify_gemini_error(primary_exc)
-                    if err_kind == "model_unavailable" and primary_model != FALLBACK_GEMINI_MODEL:
+                    if types is not None
+                    else None
+                )
+                for candidate_model in _candidate_gemini_models(api_key, primary_model):
+                    try:
                         response = client.models.generate_content(
-                            model=FALLBACK_GEMINI_MODEL,
+                            model=candidate_model,
                             contents=clean_message,
                             config=config,
                         )
-                    else:
-                        raise
-                reply_text = (getattr(response, "text", None) or "").strip()
-                if not reply_text:
-                    reply_text = self._deterministic_fallback_reply(household_id, clean_message, citations, tools_used)
-                else:
-                    gemini_active = True
-            except Exception as exc:
-                # Never crash user experience on external LLM errors
-                err_kind, _ = classify_gemini_error(exc)
-                reply_text = self._deterministic_fallback_reply(household_id, clean_message, citations, tools_used)
-                if err_kind == "invalid_credentials":
+                        candidate_text = (getattr(response, "text", None) or "").strip()
+                        if candidate_text:
+                            reply_text = candidate_text
+                            gemini_active = True
+                            model_used = candidate_model
+                            last_error_kind = None
+                            break
+                        last_error_kind = "empty_response"
+                    except Exception as model_exc:
+                        err_kind, _ = classify_gemini_error(model_exc)
+                        last_error_kind = err_kind
+                        if err_kind == "model_unavailable":
+                            _mark_model_unavailable(api_key, candidate_model)
+                            continue
+                        if err_kind == "service_unavailable":
+                            continue
+                        break
+            except Exception as client_exc:
+                last_error_kind, _ = classify_gemini_error(client_exc)
+
+            if not gemini_active:
+                reply_text = self._deterministic_fallback_reply(
+                    household_id, clean_message, citations, tools_used, key_configured=True
+                )
+                if last_error_kind == "invalid_credentials":
                     safety_notices.append("Gemini API credentials were rejected; deterministic backend summary shown instead.")
+                elif last_error_kind == "network_error":
+                    safety_notices.append("Network error reaching Gemini API; deterministic backend summary shown instead.")
+                elif last_error_kind == "service_unavailable":
+                    safety_notices.append("Gemini API is temporarily overloaded or rate-limited; deterministic backend summary shown instead.")
                 else:
                     safety_notices.append("Gemini API could not be reached right now; deterministic backend summary shown instead.")
         else:
-            reply_text = self._deterministic_fallback_reply(household_id, clean_message, citations, tools_used)
+            reply_text = self._deterministic_fallback_reply(
+                household_id, clean_message, citations, tools_used, key_configured=False
+            )
 
         if safety_notices:
             reply_text = f"{' '.join(safety_notices)}\n\n{reply_text}"
@@ -551,5 +663,6 @@ class ChatService:
             citations=citations,
             tool_calls_used=tools_used,
             gemini_active=gemini_active,
+            model_used=model_used,
             safety_notices=safety_notices,
         )

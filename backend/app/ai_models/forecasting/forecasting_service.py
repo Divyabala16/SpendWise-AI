@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import defaultdict
 from datetime import date
@@ -17,7 +18,10 @@ from app.ai_models.schemas import (
     MetricForecast,
 )
 from app.config import Settings
+from app.services.finance_calc import calculate_goal_commitments_summary, calculate_household_cashflow
 from app.services.repository import SpendWiseRepository
+
+logger = logging.getLogger(__name__)
 
 try:
     from google import genai
@@ -25,6 +29,9 @@ try:
 except ImportError:  # pragma: no cover
     genai = None  # type: ignore[assignment]
     types = None  # type: ignore[assignment]
+
+
+MAX_CHRONOS_HORIZON_MONTHS = 24
 
 
 def _next_month_labels(last_ym: str, count: int) -> List[str]:
@@ -41,14 +48,32 @@ def _next_month_labels(last_ym: str, count: int) -> List[str]:
     return labels
 
 
-def aggregate_monthly_series(
+def _enumerate_month_range(start_ym: str, end_ym: str) -> List[str]:
+    """Return inclusive consecutive YYYY-MM labels from start_ym to end_ym."""
+    sy, sm = (int(x) for x in start_ym.split("-"))
+    ey, em = (int(x) for x in end_ym.split("-"))
+    labels: List[str] = []
+    y, m = sy, sm
+    while (y, m) <= (ey, em):
+        labels.append(f"{y:04d}-{m:02d}")
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+    return labels
+
+
+def aggregate_monthly_series_with_metadata(
     transactions: List[Dict[str, Any]],
     members_by_id: Dict[str, Dict[str, Any]],
-) -> Tuple[List[str], Dict[str, List[float]], int]:
+    fill_missing_months: bool = True,
+) -> Tuple[List[str], Dict[str, List[float]], int, int]:
     """Aggregate shared household transactions into chronological monthly series.
 
     Respects member privacy consent (`is_private` and `share_with_household`).
-    Never fabricates missing historical months.
+    Fills intermediate calendar gaps with 0.0 when `fill_missing_months=True` so
+    time-series steps remain evenly spaced; never fabricates months before the
+    first entry or when no shared transactions exist.
     """
     buckets: Dict[str, Dict[str, float]] = defaultdict(lambda: {"income": 0.0, "expenses": 0.0})
     excluded_private = 0
@@ -64,7 +89,14 @@ def aggregate_monthly_series(
             continue
 
         ym = str(tx.get("transaction_date", ""))[:7]
-        if len(ym) != 7 or "-" not in ym:
+        if len(ym) != 7 or ym[4] != "-":
+            continue
+        try:
+            year_num = int(ym[:4])
+            month_num = int(ym[5:7])
+            if not (1900 <= year_num <= 2100 and 1 <= month_num <= 12):
+                continue
+        except ValueError:
             continue
 
         amt = float(tx.get("amount", 0.0))
@@ -73,7 +105,17 @@ def aggregate_monthly_series(
         elif tx.get("type") == "expense":
             buckets[ym]["expenses"] += amt
 
-    months = sorted(buckets.keys())
+    if not buckets:
+        return [], {"income": [], "expenses": [], "savings": [], "cashflow": []}, excluded_private, 0
+
+    recorded_months = sorted(buckets.keys())
+    if fill_missing_months and len(recorded_months) > 1:
+        months = _enumerate_month_range(recorded_months[0], recorded_months[-1])
+        missing_months_filled = len(months) - len(recorded_months)
+    else:
+        months = recorded_months
+        missing_months_filled = 0
+
     series: Dict[str, List[float]] = {
         "income": [],
         "expenses": [],
@@ -81,8 +123,8 @@ def aggregate_monthly_series(
         "cashflow": [],
     }
     for ym in months:
-        inc = round(buckets[ym]["income"], 2)
-        exp = round(buckets[ym]["expenses"], 2)
+        inc = round(buckets[ym]["income"], 2) if ym in buckets else 0.0
+        exp = round(buckets[ym]["expenses"], 2) if ym in buckets else 0.0
         cf = round(inc - exp, 2)
         sav = round(max(0.0, cf), 2)
         series["income"].append(inc)
@@ -90,30 +132,113 @@ def aggregate_monthly_series(
         series["cashflow"].append(cf)
         series["savings"].append(sav)
 
+    return months, series, excluded_private, missing_months_filled
+
+
+def aggregate_monthly_series(
+    transactions: List[Dict[str, Any]],
+    members_by_id: Dict[str, Dict[str, Any]],
+) -> Tuple[List[str], Dict[str, List[float]], int]:
+    """Aggregate shared household transactions into chronological monthly series."""
+    months, series, excluded_private, _missing = aggregate_monthly_series_with_metadata(
+        transactions,
+        members_by_id,
+        fill_missing_months=True,
+    )
     return months, series, excluded_private
+
+
+def _monthly_commitments_at_offset(
+    loans: List[Dict[str, Any]],
+    recurring_bills_monthly: float,
+    month_offset: int,
+) -> Tuple[float, int]:
+    """Calculate total monthly commitments at month_offset (1-based) as finite loans pay off."""
+    active_emis = 0.0
+    active_loan_count = 0
+    for loan in loans:
+        if loan.get("status", "active") != "active":
+            continue
+        rem = loan.get("remaining_months")
+        if rem is not None and int(rem) < month_offset:
+            continue
+        active_emis += float(loan.get("emi_amount", 0.0))
+        active_loan_count += 1
+    return round(active_emis + recurring_bills_monthly, 2), active_loan_count
 
 
 def _build_five_year_projection(
     initial_savings: float,
-    monthly_savings_baseline: float,
+    forecasted_gross_cashflow_monthly: float,
+    loans: List[Dict[str, Any]],
+    recurring_bills_monthly: float,
+    cashflow: Dict[str, Any],
+    goals_summary: Dict[str, Any],
     annual_return_pct: float,
     annual_inflation_pct: float,
     annual_step_up_pct: float,
 ) -> FiveYearProjectionResult:
-    """Compute transparent 5-year compounding scenario using Chronos-Bolt baseline."""
+    """Compute transparent 60-month (5-year) projection combining Chronos-Bolt baseline,
+    verified commitments (EMIs with remaining_months, unpaid bills), and active savings goals.
+    """
     monthly_r = (annual_return_pct / 100.0) / 12.0
     inflation_r = annual_inflation_pct / 100.0
     step_up_r = annual_step_up_pct / 100.0
 
+    verified_avail_after_commitments = float(cashflow.get("available_balance", 0.0))
+    commitments_month_1, _ = _monthly_commitments_at_offset(loans, recurring_bills_monthly, 1)
+    baseline_after_commitments = max(0.0, round(forecasted_gross_cashflow_monthly - commitments_month_1, 2))
+
     balance = float(initial_savings)
     contributed = float(initial_savings)
-    monthly_add = max(0.0, float(monthly_savings_baseline))
+    gross_surplus_multiplier = 1.0
 
+    goal_plans = goals_summary.get("goal_plans", [])
     yearly: List[FiveYearYearPoint] = []
+    preview_months: List[Dict[str, Any]] = []
+    preview_offsets = {1, 6, 12, 16, 24, 36, 48, 60}
+
     for yr in range(1, 6):
-        for _ in range(12):
-            balance = balance * (1.0 + monthly_r) + monthly_add
-            contributed += monthly_add
+        yr_commitments = 0.0
+        yr_unallocated_surplus = 0.0
+        yr_loans_remaining = 0
+
+        for m_in_yr in range(1, 13):
+            m_offset = (yr - 1) * 12 + m_in_yr
+            commitments_m, loans_count_m = _monthly_commitments_at_offset(
+                loans, recurring_bills_monthly, m_offset
+            )
+            gross_cf_m = forecasted_gross_cashflow_monthly * gross_surplus_multiplier
+            net_available_m = gross_cf_m - commitments_m
+
+            # Active goals still open in month m_offset
+            goal_req_m = sum(
+                float(gp["estimated_monthly_saving_needed"])
+                for gp in goal_plans
+                if int(gp.get("months_remaining", 0)) >= m_offset
+            )
+            monthly_add_m = max(0.0, net_available_m)
+            unallocated_m = round(net_available_m - goal_req_m, 2)
+
+            balance = balance * (1.0 + monthly_r) + monthly_add_m
+            contributed += monthly_add_m
+            yr_commitments += commitments_m
+            yr_unallocated_surplus += unallocated_m
+            yr_loans_remaining = loans_count_m
+
+            if m_offset in preview_offsets:
+                preview_months.append(
+                    {
+                        "month_index": m_offset,
+                        "monthly_commitments": round(commitments_m, 2),
+                        "active_loans_count": loans_count_m,
+                        "estimated_net_savings_capacity": round(monthly_add_m, 2),
+                        "active_goal_monthly_requirement": round(goal_req_m, 2),
+                        "estimated_unallocated_surplus": unallocated_m,
+                        "estimated_cumulative_savings_nominal": round(balance, 2),
+                    }
+                )
+
         real_val = balance / math.pow(1.0 + inflation_r, yr)
         yearly.append(
             FiveYearYearPoint(
@@ -121,20 +246,51 @@ def _build_five_year_projection(
                 total_contributed=round(contributed, 2),
                 estimated_nominal_value=round(balance, 2),
                 estimated_real_value=round(real_val, 2),
+                projected_annual_commitments=round(yr_commitments, 2),
+                projected_unallocated_surplus=round(yr_unallocated_surplus, 2),
+                active_loans_remaining_count=yr_loans_remaining,
             )
         )
-        monthly_add = monthly_add * (1.0 + step_up_r)
+        gross_surplus_multiplier = gross_surplus_multiplier * (1.0 + step_up_r)
+
+    verified_baseline = {
+        "confirmed_monthly_income": cashflow.get("confirmed_income", 0.0),
+        "recorded_monthly_expenses": cashflow.get("recorded_expenses", 0.0),
+        "income_minus_recorded_expenses": cashflow.get("available_after_expenses", 0.0),
+        "monthly_loan_emis": cashflow.get("monthly_loan_emis", 0.0),
+        "upcoming_bill_commitments": cashflow.get("upcoming_bill_commitments", 0.0),
+        "total_monthly_commitments": cashflow.get("total_commitments", 0.0),
+        "available_after_commitments": verified_avail_after_commitments,
+        "active_goals_count": goals_summary.get("active_goals_count", 0),
+        "existing_goal_savings": goals_summary.get("total_existing_goal_savings", 0.0),
+        "monthly_goal_requirements": goals_summary.get("monthly_goal_requirements", 0.0),
+        "remaining_cash_after_goals": goals_summary.get("remaining_cash_after_goals", 0.0),
+        "goal_plans": goal_plans,
+        "double_counting_note": cashflow.get("double_counting_note"),
+    }
 
     return FiveYearProjectionResult(
-        starting_monthly_savings_baseline=round(monthly_savings_baseline, 2),
+        starting_monthly_savings_baseline=baseline_after_commitments,
+        verified_baseline=verified_baseline,
+        monthly_projection_preview=preview_months,
         assumptions=[
-            f"Starting savings from active goals: INR {initial_savings:,.2f}",
-            f"Monthly savings baseline from Chronos-Bolt 12-month median forecast: INR {monthly_savings_baseline:,.2f}",
-            f"Assumed nominal annual return: {annual_return_pct}% (illustrative only; not guaranteed)",
+            f"Starting existing goal savings: INR {initial_savings:,.2f} across {goals_summary.get('active_goals_count', 0)} active goal(s)",
+            (
+                f"Month-1 Chronos-Bolt gross cash flow baseline (INR {forecasted_gross_cashflow_monthly:,.2f}) "
+                f"minus active EMI & bill commitments (INR {commitments_month_1:,.2f}) = "
+                f"INR {baseline_after_commitments:,.2f}/month net savings capacity"
+            ),
+            f"Active savings goal monthly requirements: INR {goals_summary.get('monthly_goal_requirements', 0.0):,.2f}/month",
+            "Active loan EMIs drop off automatically once each loan's listed remaining_months finishes",
+            f"Assumed nominal annual return: {annual_return_pct}% (illustrative estimate only; not guaranteed)",
             f"Assumed annual inflation: {annual_inflation_pct}%",
-            f"Annual savings step-up: {annual_step_up_pct}%",
+            f"Annual surplus step-up: {annual_step_up_pct}%",
         ],
-        formula="balance_t = balance_{t-1} * (1 + r/12) + monthly_savings_t; real_year = nominal_year / (1 + inflation)^year",
+        formula=(
+            "net_savings_t = max(0, gross_cashflow_t - (active_emis_t + monthly_bills)); "
+            "balance_t = balance_{t-1} * (1 + r/12) + net_savings_t; "
+            "real_year = nominal_year / (1 + inflation)^year"
+        ),
         yearly_series=yearly,
     )
 
@@ -143,7 +299,8 @@ def _explain_forecast_with_gemini(settings: Settings, forecast: ForecastResponse
     if not settings.is_gemini_configured or genai is None or types is None:
         return None
     try:
-        client = genai.Client(api_key=settings.gemini_api_key)
+        api_key = settings.normalized_gemini_api_key
+        client = genai.Client(api_key=api_key)
         compact = {
             "model_id": forecast.model_id,
             "historical_months_count": forecast.historical_months_count,
@@ -152,6 +309,7 @@ def _explain_forecast_with_gemini(settings: Settings, forecast: ForecastResponse
             "expense_12m_median": forecast.expense_forecast.twelve_month_total_median if forecast.expense_forecast else None,
             "savings_12m_median": forecast.savings_forecast.twelve_month_total_median if forecast.savings_forecast else None,
             "cashflow_12m_median": forecast.cashflow_forecast.twelve_month_total_median if forecast.cashflow_forecast else None,
+            "five_year_baseline": forecast.five_year_projection.verified_baseline if forecast.five_year_projection else None,
             "warnings": forecast.data_warnings,
         }
         prompt = (
@@ -159,18 +317,33 @@ def _explain_forecast_with_gemini(settings: Settings, forecast: ForecastResponse
             "Do NOT recalculate, alter, or invent any numbers. Mention uncertainty intervals and data-length caveats.\n\n"
             f"Verified Forecast Data: {compact}"
         )
-        resp = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.2),
-        )
-        return (getattr(resp, "text", None) or "").strip() or None
+        candidates = []
+        for m in (settings.normalized_gemini_model, "gemini-3.5-flash-lite", "gemini-3.5-flash"):
+            if m and m not in candidates:
+                candidates.append(m)
+        for model_name in candidates:
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(temperature=0.2),
+                )
+                txt = (getattr(resp, "text", None) or "").strip()
+                if txt:
+                    return txt
+            except Exception as model_exc:
+                err_txt = str(model_exc).lower()
+                if "not_found" in err_txt or "is no longer available" in err_txt or "unavailable" in err_txt:
+                    continue
+                raise
+        return None
     except Exception:
+        logger.exception("Failed to generate Gemini explanation for Chronos-Bolt forecast")
         return None
 
 
 class ForecastingService:
-    """Orchestrates authorized transaction aggregation and Chronos-Bolt forecasting."""
+    """Orchestrates authorized transaction aggregation, commitments/goals integration, and Chronos-Bolt forecasting."""
 
     def __init__(self, chronos: ChronosBoltModel, repo: SpendWiseRepository, settings: Settings):
         self.chronos = chronos
@@ -181,14 +354,29 @@ class ForecastingService:
         members = self.repo.list_items("household_members", req.household_id)
         members_by_id = {m["id"]: m for m in members}
         transactions = self.repo.list_items("transactions", req.household_id)
+        bills = self.repo.list_items("bills", req.household_id)
+        loans = self.repo.list_items("loans", req.household_id)
         goals = self.repo.list_items("goals", req.household_id)
 
-        months, series, excluded_private = aggregate_monthly_series(transactions, members_by_id)
+        months, series, excluded_private, missing_months_filled = aggregate_monthly_series_with_metadata(
+            transactions,
+            members_by_id,
+            fill_missing_months=True,
+        )
+        cashflow = calculate_household_cashflow(transactions, bills, loans, members_by_id)
+        goals_summary = calculate_goal_commitments_summary(goals, cashflow)
+
         warnings: List[str] = []
         if excluded_private > 0:
             warnings.append(
                 f"{excluded_private} private or unshared member transaction(s) were excluded from household forecasts."
             )
+        if missing_months_filled > 0:
+            warnings.append(
+                f"{missing_months_filled} intermediate calendar month(s) with no recorded entries were filled with 0.0 for time-series continuity."
+            )
+        if "Note:" in str(cashflow.get("double_counting_note", "")):
+            warnings.append(str(cashflow["double_counting_note"]))
 
         if not months:
             return ForecastResponse(
@@ -211,27 +399,63 @@ class ForecastingService:
                 f"Only {len(months)} month(s) of recorded shared history exist. Short series carry wider uncertainty intervals."
             )
 
+        chronos_horizon = min(req.horizon_months, MAX_CHRONOS_HORIZON_MONTHS)
+        if req.horizon_months > MAX_CHRONOS_HORIZON_MONTHS:
+            warnings.append(
+                f"Chronos-Bolt statistical forecasting covers up to {MAX_CHRONOS_HORIZON_MONTHS} months; "
+                f"months {MAX_CHRONOS_HORIZON_MONTHS + 1}-60 use the transparent 5-year assumption-based scenario."
+            )
+
         try:
-            future_months = _next_month_labels(months[-1] if months else date.today().strftime("%Y-%m"), req.horizon_months)
-            inc_preds = self.chronos.forecast_series(series["income"], req.horizon_months, clamp_non_negative=True)
-            exp_preds = self.chronos.forecast_series(series["expenses"], req.horizon_months, clamp_non_negative=True)
-            sav_preds = self.chronos.forecast_series(series["savings"], req.horizon_months, clamp_non_negative=True)
-            cf_preds = self.chronos.forecast_series(series["cashflow"], req.horizon_months, clamp_non_negative=False)
+            future_months = _next_month_labels(
+                months[-1] if months else date.today().strftime("%Y-%m"),
+                chronos_horizon,
+            )
+            inc_preds = self.chronos.forecast_series(series["income"], chronos_horizon, clamp_non_negative=True)
+            exp_preds = self.chronos.forecast_series(series["expenses"], chronos_horizon, clamp_non_negative=True)
+            gross_cf_preds = self.chronos.forecast_series(series["cashflow"], chronos_horizon, clamp_non_negative=False)
         except Exception as exc:
+            logger.exception(
+                "Chronos-Bolt forecasting failed for household %s (months=%d, horizon=%d)",
+                req.household_id,
+                len(months),
+                chronos_horizon,
+            )
             return ForecastResponse(
                 status="model_unavailable",
                 household_id=req.household_id,
                 model_id=self.chronos.model_id,
                 device=self.chronos._device,
                 historical_months_count=len(months),
-                horizon_months=req.horizon_months,
+                horizon_months=chronos_horizon,
                 trend_summary=f"Chronos-Bolt inference unavailable: {exc}",
+                error_detail=str(exc),
                 data_warnings=warnings,
                 disclaimer="Model inference failed or model weights are unavailable.",
             )
 
-        def _pack(metric_name: str, preds: List[Dict[str, float]]) -> MetricForecast:
-            hist = [{"month": ym, "value": val} for ym, val in zip(months, series[metric_name])]
+        recurring_bills_monthly = float(cashflow.get("upcoming_bill_commitments", 0.0))
+
+        # Apply verified monthly commitments (EMIs with payoff horizon + unpaid monthly-equivalent bills)
+        # onto Chronos-Bolt gross cash flow without double-counting recorded expenses.
+        net_cf_preds: List[Dict[str, float]] = []
+        net_sav_preds: List[Dict[str, float]] = []
+        for idx, g_step in enumerate(gross_cf_preds, start=1):
+            commitments_m, _ = _monthly_commitments_at_offset(loans, recurring_bills_monthly, idx)
+            p10_net = round(float(g_step["lower_p10"]) - commitments_m, 2)
+            p50_net = round(float(g_step["median"]) - commitments_m, 2)
+            p90_net = round(float(g_step["upper_p90"]) - commitments_m, 2)
+            net_cf_preds.append({"lower_p10": p10_net, "median": p50_net, "upper_p90": p90_net})
+            net_sav_preds.append(
+                {
+                    "lower_p10": round(max(0.0, p10_net), 2),
+                    "median": round(max(0.0, p50_net), 2),
+                    "upper_p90": round(max(0.0, p90_net), 2),
+                }
+            )
+
+        def _pack(metric_name: str, hist_vals: List[float], preds: List[Dict[str, float]]) -> MetricForecast:
+            hist = [{"month": ym, "value": val} for ym, val in zip(months, hist_vals)]
             f_points = [
                 ForecastPoint(
                     month=fm,
@@ -249,15 +473,19 @@ class ForecastingService:
                 twelve_month_total_median=total_12m,
             )
 
-        inc_fc = _pack("income", inc_preds)
-        exp_fc = _pack("expenses", exp_preds)
-        sav_fc = _pack("savings", sav_preds)
-        cf_fc = _pack("cashflow", cf_preds)
+        commitments_m0 = float(cashflow.get("total_commitments", 0.0))
+        hist_net_cf = [round(cf - commitments_m0, 2) for cf in series["cashflow"]]
+        hist_net_sav = [round(max(0.0, val), 2) for val in hist_net_cf]
 
-        avg_monthly_sav = (
-            sav_fc.twelve_month_total_median / min(12, len(sav_fc.forecast))
-            if sav_fc.forecast
-            else 0.0
+        inc_fc = _pack("income", series["income"], inc_preds)
+        exp_fc = _pack("expenses", series["expenses"], exp_preds)
+        sav_fc = _pack("savings", hist_net_sav, net_sav_preds)
+        cf_fc = _pack("cashflow", hist_net_cf, net_cf_preds)
+
+        avg_gross_cf_monthly = (
+            round(sum(pt["median"] for pt in gross_cf_preds[:12]) / min(12, len(gross_cf_preds)), 2)
+            if gross_cf_preds
+            else float(cashflow.get("available_after_expenses", 0.0))
         )
 
         five_year = None
@@ -265,16 +493,22 @@ class ForecastingService:
             current_goal_savings = sum(float(g.get("current_amount", 0.0)) for g in goals)
             five_year = _build_five_year_projection(
                 initial_savings=current_goal_savings,
-                monthly_savings_baseline=avg_monthly_sav,
+                forecasted_gross_cashflow_monthly=avg_gross_cf_monthly,
+                loans=loans,
+                recurring_bills_monthly=recurring_bills_monthly,
+                cashflow=cashflow,
+                goals_summary=goals_summary,
                 annual_return_pct=req.assumed_annual_return_pct,
                 annual_inflation_pct=req.assumed_inflation_pct,
                 annual_step_up_pct=req.annual_step_up_pct,
             )
 
+        horizon_window_count = min(12, len(inc_fc.forecast))
         trend_summary = (
-            f"Chronos-Bolt ({self.chronos.model_id}) projected {req.horizon_months} month(s) from {len(months)} "
-            f"recorded month(s). 12-month median totals: Income INR {inc_fc.twelve_month_total_median:,.0f}, "
-            f"Expenses INR {exp_fc.twelve_month_total_median:,.0f}, Net Cash Flow INR {cf_fc.twelve_month_total_median:,.0f}."
+            f"Chronos-Bolt ({self.chronos.model_id}) projected {chronos_horizon} month(s) from {len(months)} "
+            f"recorded month(s). {horizon_window_count}-month median totals: Income INR {inc_fc.twelve_month_total_median:,.0f}, "
+            f"Recorded Expenses INR {exp_fc.twelve_month_total_median:,.0f}, Commitment-Adjusted Net Cash Flow "
+            f"INR {cf_fc.twelve_month_total_median:,.0f} (after active loan EMIs and unpaid bills)."
         )
 
         response = ForecastResponse(
@@ -283,7 +517,7 @@ class ForecastingService:
             model_id=self.chronos.model_id,
             device=self.chronos._device,
             historical_months_count=len(months),
-            horizon_months=req.horizon_months,
+            horizon_months=chronos_horizon,
             income_forecast=inc_fc,
             expense_forecast=exp_fc,
             savings_forecast=sav_fc,
@@ -293,7 +527,7 @@ class ForecastingService:
             data_warnings=warnings,
             disclaimer=(
                 "Chronos-Bolt outputs are statistical time-series estimates with p10-p90 uncertainty bands, "
-                "and 5-year projections depend on user assumptions. Neither is a financial guarantee."
+                "commitments use verified loan/bill records, and 5-year projections depend on user assumptions. Neither is a financial guarantee."
             ),
         )
 
