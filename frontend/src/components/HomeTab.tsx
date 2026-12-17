@@ -57,6 +57,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   }
 
   const { cashflow, category_spending, monthly_series, upcoming_commitments, goals_overview } = summary;
+  const displayHouseholdName = summary.household_name.replace(/\s*\(Demo\)$/i, '');
   const hasAnyTransactions = recentTransactions.length > 0;
 
   return (
@@ -64,14 +65,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       {/* Overall Household Summary & Ask SpendWise AI Entry Point */}
       <div className="card-surface flex flex-col justify-between gap-4 p-5 md:flex-row md:items-center">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-[#0B1F3A]">{summary.household_name}</h2>
-            {summary.is_demo && (
-              <span className="rounded-full border border-[#DCE3EE] bg-[#F7F9FC] px-2.5 py-0.5 text-xs font-semibold text-[#0B1F3A]">
-                Sample Demo Data
-              </span>
-            )}
-          </div>
+          <h2 className="text-lg font-bold text-[#0B1F3A]">{displayHouseholdName}</h2>
           <p className="text-sm text-[#0B1F3A]/80">{summary.overall_narrative}</p>
           <p className="text-xs text-[#0B1F3A]/60">
             Formula: {cashflow.formula}
