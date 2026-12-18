@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trash2, UserPlus, Users, X } from 'lucide-react';
 import { api } from '../lib/api';
 import type { Household, Profile, ServiceStatus } from '../types/finance';
@@ -38,6 +38,15 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !busy) onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, busy, onClose]);
 
   if (!open) return null;
 
@@ -84,8 +93,18 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/40 p-4">
-      <div className="card-surface flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/40 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Family profile and settings"
+        className="card-surface flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-xl"
+      >
         <div className="flex items-center justify-between border-b border-[#DCE3EE] px-6 py-4">
           <div className="flex gap-2">
             <button

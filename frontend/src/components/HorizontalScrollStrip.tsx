@@ -49,7 +49,7 @@ export const HorizontalScrollStrip: React.FC<HorizontalScrollStripProps> = ({
           type="button"
           onClick={() => scrollByAmount('left')}
           aria-label={`Scroll ${ariaLabel} left`}
-          className="absolute -left-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] shadow-sm transition hover:border-[#4F46E5] hover:text-[#4F46E5] md:inline-flex"
+          className="absolute -left-2 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A] shadow-sm transition hover:border-[#0F7A55] hover:text-[#0F7A55] md:inline-flex"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -70,7 +70,7 @@ export const HorizontalScrollStrip: React.FC<HorizontalScrollStripProps> = ({
           type="button"
           onClick={() => scrollByAmount('right')}
           aria-label={`Scroll ${ariaLabel} right`}
-          className="absolute -right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A] shadow-sm transition hover:border-[#4F46E5] hover:text-[#4F46E5] md:inline-flex"
+          className="absolute -right-2 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A] shadow-sm transition hover:border-[#0F7A55] hover:text-[#0F7A55] md:inline-flex"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

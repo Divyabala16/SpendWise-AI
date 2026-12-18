@@ -14,15 +14,12 @@ import {
 } from 'recharts';
 import {
   ArrowRight,
-  Bot,
   CalendarClock,
-  ChevronRight,
   Compass,
   LineChart as LineChartIcon,
   PiggyBank,
   PlusCircle,
   ShieldCheck,
-  Sparkles,
   Target,
   Trash2,
   TrendingUp,
@@ -40,17 +37,10 @@ interface HomeTabProps {
   onDeleteTransaction: (txId: string) => Promise<void>;
   onNavigate: (tab: MainTab) => void;
   onOpenForecasting: () => void;
-  onOpenChat: (initialPrompt?: string) => void;
   onOpenInputHub: (mode: 'choose' | 'upload') => void;
 }
 
-const CHART_COLORS = ['#4F46E5', '#059669', '#0F172A', '#0EA5E9', '#6366F1', '#64748B'];
-
-const QUICK_AI_PROMPTS = [
-  'What is my total monthly income and available balance?',
-  'Analyze my spending and financial stability score.',
-  'What are my 12-month expense and savings projections?',
-];
+const CHART_COLORS = ['#0F7A55', '#0B1F3A', '#42546D', '#5C7B6F', '#7C8FA6', '#DCE3EE'];
 
 export const HomeTab: React.FC<HomeTabProps> = ({
   summary,
@@ -59,7 +49,6 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onDeleteTransaction,
   onNavigate,
   onOpenForecasting,
-  onOpenChat,
   onOpenInputHub,
 }) => {
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
@@ -163,36 +152,25 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   return (
     <div className="space-y-6">
       {/* B. Welcome Section */}
-      <section className="hero-header-wash flex flex-col justify-between gap-4 p-5 sm:p-6 lg:flex-row lg:items-center">
+      <section className="card-surface flex flex-col justify-between gap-4 p-5 sm:p-6 lg:flex-row lg:items-center">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#DDE5F4] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#3730A3]">
-            <Sparkles className="h-3.5 w-3.5 text-[#4F46E5]" />
-            <span>
-              {isCsvActive
-                ? `Uploaded Dataset · ${unifiedAnalysis?.session.session_name}`
-                : `Household Overview · ${activeSummary.period_label}`}
-            </span>
-          </div>
-          <h2 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">{displayHouseholdName}</h2>
-          <p className="max-w-2xl text-sm text-[#475569]">{activeSummary.overall_narrative}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
+            {isCsvActive
+              ? `Uploaded Dataset · ${unifiedAnalysis?.session.session_name}`
+              : `Household Overview · ${activeSummary.period_label}`}
+          </p>
+          <h2 className="text-xl font-bold text-[#0B1F3A] sm:text-2xl">{displayHouseholdName}</h2>
+          <p className="max-w-2xl text-sm text-[#42546D]">{activeSummary.overall_narrative}</p>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => (isCsvActive ? onOpenInputHub('upload') : onNavigate('Money'))}
-            className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm"
+            className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-sm"
           >
-            <PlusCircle className="h-4 w-4 text-[#059669]" />
+            <PlusCircle className="h-4 w-4" aria-hidden="true" />
             {isCsvActive ? 'Upload Another CSV' : 'Add Entry'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenChat()}
-            className="btn-indigo inline-flex items-center gap-2 px-4 py-2.5 text-sm shadow-sm"
-          >
-            <Bot className="h-4 w-4" />
-            Ask SpendWise AI
           </button>
         </div>
       </section>
@@ -251,10 +229,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </HorizontalScrollStrip>
       </section>
 
-      {/* Main Hub Grid: Cash Flow Chart + Prominent Ask SpendWise AI Panel */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Financial Snapshot Chart (Left 7 cols) */}
-        <div className="card-surface p-5 lg:col-span-7">
+      {/* Main Cash Flow / Category Snapshot */}
+      <section className="grid grid-cols-1 gap-6">
+        <div className="card-surface p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-[#0F172A]">
@@ -370,55 +347,6 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </ul>
             </div>
           )}
-        </div>
-
-        {/* F. Ask SpendWise AI Spotlight Card (Right 5 cols) */}
-        <div className="assistant-spotlight-card flex flex-col justify-between p-5 lg:col-span-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#4F46E5] text-white shadow-sm">
-                  <Bot className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#0F172A]">Ask SpendWise AI</h3>
-                  <p className="text-[11px] font-medium text-[#4F46E5]">Gemini AI + Chronos-Bolt + Verified Tools</p>
-                </div>
-              </div>
-              <span className="rounded-full bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-semibold text-[#3730A3] ring-1 ring-[#DDE5F4]">
-                Live Assistant
-              </span>
-            </div>
-
-            <p className="text-xs leading-relaxed text-[#475569]">
-              Ask plain-language questions about your monthly cash flow, savings goals, Chronos-Bolt projections, or
-              official Indian government schemes. Answers are grounded strictly in verified backend calculations.
-            </p>
-
-            <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Quick Prompts</p>
-              {QUICK_AI_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => onOpenChat(prompt)}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#DDE5F4] bg-[#FFFFFF] px-3 py-2 text-left text-xs font-medium text-[#0F172A] transition hover:border-[#4F46E5] hover:text-[#3730A3]"
-                >
-                  <span className="truncate">{prompt}</span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onOpenChat()}
-            className="btn-indigo mt-4 inline-flex w-full items-center justify-center gap-2 py-2.5 text-sm shadow-sm"
-          >
-            <Bot className="h-4 w-4" />
-            Open Ask SpendWise AI
-          </button>
         </div>
       </section>
 

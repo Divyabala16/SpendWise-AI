@@ -73,6 +73,18 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
     }
   }, [open, initialMode]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !busy) {
+        resetWizard('choose');
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, busy, onClose]);
+
   if (!open) return null;
 
   const resetWizard = (nextStep: 'choose' | 'upload' = 'choose') => {
@@ -172,8 +184,21 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/45 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/45 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          resetWizard('choose');
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add or upload financial dataset"
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] shadow-xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#DCE3EE] px-6 py-4">
           <div>
