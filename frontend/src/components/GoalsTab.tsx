@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Calculator, Edit3, Plus, Target, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Calculator, ChevronDown, ChevronUp, Edit3, Plus, Target, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDateShort, formatInr } from '../lib/format';
 import type { AffordabilityResponse, EmiResponse, Goal, HouseholdMember } from '../types/finance';
 import { ConfirmDialog } from './ConfirmDialog';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 interface GoalsTabProps {
   householdId: string;
@@ -54,6 +55,14 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
   const [loanTenure, setLoanTenure] = useState('12');
   const [affordabilityResult, setAffordabilityResult] = useState<AffordabilityResponse | null>(null);
   const [emiResult, setEmiResult] = useState<EmiResponse | null>(null);
+  const [showCompareDetails, setShowCompareDetails] = useState(false);
+
+  const goalsTotals = useMemo(() => {
+    const saved = goals.reduce((acc, g) => acc + g.current_amount, 0);
+    const target = goals.reduce((acc, g) => acc + g.target_amount, 0);
+    const pct = target > 0 ? Math.round((saved / target) * 100) : 0;
+    return { saved, target, pct };
+  }, [goals]);
 
   const resetGoalForm = () => {
     setEditingGoalId(null);
@@ -159,18 +168,54 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Header + Horizontal Goals Overview */}
+      <div className="hero-header-wash space-y-4 p-5">
+        <div>
+          <h2 className="text-lg font-bold text-[#0F172A] sm:text-xl">Financial Goals &amp; Purchase Planning</h2>
+          <p className="text-xs text-[#475569]">
+            Track household goals, log custom contributions, and compare saving first vs. borrowing on EMI.
+          </p>
+        </div>
+        <HorizontalScrollStrip ariaLabel="Goals overview metrics" itemGapClass="gap-3">
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Total Saved</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#059669]">{formatInr(goalsTotals.saved)}</p>
+          </div>
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Target Total</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#0F172A]">{formatInr(goalsTotals.target)}</p>
+          </div>
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Overall Progress</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#4F46E5]">{goalsTotals.pct}%</p>
+          </div>
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Monthly Surplus</p>
+            <p
+              className={`mt-1 text-lg font-bold tabular-nums ${
+                availableMonthlyBalance < 0 ? 'text-[#DC2626]' : 'text-[#059669]'
+              }`}
+            >
+              {formatInr(availableMonthlyBalance)}
+            </p>
+          </div>
+        </HorizontalScrollStrip>
+      </div>
+
       {error && (
-        <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] px-4 py-3 text-sm text-[#B91C1C]">
+        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">
           {error}
         </div>
       )}
 
       {/* Goals Creation & Active Goals */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <form onSubmit={handleSaveGoal} className="card-surface space-y-3 p-5">
+        <form onSubmit={handleSaveGoal} className="card-surface h-fit space-y-3 p-5">
           <div className="flex items-center gap-2">
-            <Target className="h-5 w-5 text-[#0F7A55]" />
-            <h3 className="text-base font-semibold text-[#0B1F3A]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ECFDF5] text-[#059669]">
+              <Target className="h-4 w-4" />
+            </div>
+            <h3 className="text-base font-bold text-[#0F172A]">
               {editingGoalId ? 'Edit Savings Goal' : 'Create Savings Goal'}
             </h3>
           </div>
@@ -204,7 +249,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Target Amount (INR)</label>
+              <label className="mb-1 block text-xs font-medium text-[#0F172A]">Target Amount (INR)</label>
               <input
                 type="number"
                 required
@@ -216,7 +261,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Current Savings (INR)</label>
+              <label className="mb-1 block text-xs font-medium text-[#0F172A]">Current Savings (INR)</label>
               <input
                 type="number"
                 min="0"
@@ -228,7 +273,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Target Date</label>
+              <label className="mb-1 block text-xs font-medium text-[#0F172A]">Target Date</label>
               <input
                 type="date"
                 required
@@ -238,7 +283,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Family Member</label>
+              <label className="mb-1 block text-xs font-medium text-[#0F172A]">Family Member</label>
               <select className="input-field" value={memberId} onChange={(e) => setMemberId(e.target.value)}>
                 <option value="">Household Shared</option>
                 {members.map((m) => (
@@ -265,9 +310,9 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
         <div className="space-y-4 lg:col-span-2">
           {goals.length === 0 ? (
             <div className="card-surface p-8 text-center">
-              <h3 className="text-base font-semibold text-[#0B1F3A]">No savings goals yet</h3>
-              <p className="mt-1 text-sm text-[#0B1F3A]/70">
-                Create a goal on the left to calculate the monthly savings needed and record custom contributions.
+              <h3 className="text-base font-bold text-[#0F172A]">No savings goals yet</h3>
+              <p className="mt-1 text-sm text-[#475569]">
+                Create a goal on the left to calculate monthly savings needed and record custom contributions.
               </p>
             </div>
           ) : (
@@ -275,15 +320,15 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               <div key={goal.id} className="card-surface space-y-4 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-base font-bold text-[#0B1F3A]">{goal.title}</h4>
-                      <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-xs font-medium text-[#0B1F3A]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-base font-bold text-[#0F172A]">{goal.title}</h4>
+                      <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#3730A3]">
                         {goal.category}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-[#0B1F3A]/70">
+                    <p className="mt-1 text-xs text-[#64748B]">
                       Target Date: {formatDateShort(goal.target_date)} ({goal.plan.months_remaining} month(s) remaining) ·{' '}
-                      <span className={goal.plan.status_label.includes('Overdue') ? 'font-semibold text-[#B91C1C]' : ''}>
+                      <span className={goal.plan.status_label.includes('Overdue') ? 'font-semibold text-[#DC2626]' : ''}>
                         {goal.plan.status_label}
                       </span>
                     </p>
@@ -303,13 +348,13 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                       }}
                       className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
                     >
-                      <Edit3 className="h-3.5 w-3.5" />
+                      <Edit3 className="h-3.5 w-3.5 text-[#4F46E5]" />
                       Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => setGoalToDelete(goal)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] px-2.5 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#F7F9FC]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] px-2.5 py-1 text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Delete
@@ -319,31 +364,29 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
 
                 {/* Progress Bar */}
                 <div className="space-y-1.5">
-                  <div className="flex justify-between text-sm">
-                    <span className="font-semibold text-[#0B1F3A]">
+                  <div className="flex justify-between text-sm tabular-nums">
+                    <span className="font-semibold text-[#0F172A]">
                       {formatInr(goal.current_amount)} saved of {formatInr(goal.target_amount)}
                     </span>
-                    <span className="font-bold text-[#0F7A55]">{goal.plan.progress_percent}%</span>
+                    <span className="font-bold text-[#059669]">{goal.plan.progress_percent}%</span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#DCE3EE]">
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
                     <div
-                      className="h-full rounded-full bg-[#0F7A55]"
+                      className="h-full rounded-full bg-[#059669] transition-all"
                       style={{ width: `${Math.min(100, goal.plan.progress_percent)}%` }}
                     />
                   </div>
-                  <div className="flex flex-wrap justify-between gap-2 text-xs text-[#0B1F3A]/70">
+                  <div className="flex flex-wrap justify-between gap-2 text-xs text-[#475569] tabular-nums">
                     <span>Remaining: {formatInr(goal.plan.amount_remaining)}</span>
                     <span>
-                      Calculated monthly saving needed: <strong>{formatInr(goal.plan.estimated_monthly_saving_needed)}/mo</strong>
+                      Monthly saving needed: <strong className="text-[#4F46E5]">{formatInr(goal.plan.estimated_monthly_saving_needed)}/mo</strong>
                     </span>
                   </div>
                 </div>
 
-                {/* User-entered Custom Contribution Input */}
-                <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
-                  <p className="mb-2 text-xs font-semibold text-[#0B1F3A]">
-                    Add your own custom contribution amount (persists & recalculates progress)
-                  </p>
+                {/* Custom Contribution Input */}
+                <div className="card-subtle p-3.5">
+                  <p className="mb-2 text-xs font-semibold text-[#0F172A]">Add Custom Contribution</p>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input
                       type="number"
@@ -372,8 +415,8 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                     </button>
                   </div>
                   {goal.recent_contributions.length > 0 && (
-                    <p className="mt-2 text-[11px] text-[#0B1F3A]/65">
-                      Latest contribution: {formatInr(goal.recent_contributions[0].amount)} on{' '}
+                    <p className="mt-2 text-[11px] text-[#64748B]">
+                      Latest: {formatInr(goal.recent_contributions[0].amount)} on{' '}
                       {formatDateShort(goal.recent_contributions[0].contribution_date)}
                       {goal.recent_contributions[0].note ? ` (${goal.recent_contributions[0].note})` : ''}
                     </p>
@@ -385,28 +428,30 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
         </div>
       </div>
 
-      {/* Purchase Affordability & Save First vs Loan/EMI Comparison */}
+      {/* Purchase Affordability & Save-First vs Loan/EMI Comparison */}
       <div className="card-surface p-6">
-        <div className="mb-4 flex items-center gap-2">
-          <Calculator className="h-5 w-5 text-[#0F7A55]" />
+        <div className="mb-4 flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
+            <Calculator className="h-5 w-5" />
+          </div>
           <div>
-            <h3 className="text-base font-bold text-[#0B1F3A]">
-              Purchase Affordability & Save-First vs. Loan/EMI Comparison
+            <h3 className="text-base font-bold text-[#0F172A]">
+              Purchase Affordability &amp; Save-First vs. Loan/EMI Comparison
             </h3>
-            <p className="text-xs text-[#0B1F3A]/70">
-              Uses your household&apos;s confirmed shared income and listed commitments (current surplus:{' '}
-              <strong>{formatInr(availableMonthlyBalance)}/mo</strong>).
+            <p className="text-xs text-[#475569]">
+              Uses your household&apos;s confirmed shared cash flow (current surplus:{' '}
+              <strong className="text-[#0F172A]">{formatInr(availableMonthlyBalance)}/mo</strong>).
             </p>
           </div>
         </div>
 
         <form onSubmit={runAffordabilityAndEmi} className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Planned Purchase</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Planned Purchase</label>
             <input className="input-field" value={itemName} onChange={(e) => setItemName(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Purchase Price (INR)</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Purchase Price (INR)</label>
             <input
               type="number"
               min="1"
@@ -416,7 +461,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Available Cash Saved (INR)</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Available Cash Saved (INR)</label>
             <input
               type="number"
               min="0"
@@ -426,7 +471,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Safety Buffer (Months)</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Safety Buffer (Months)</label>
             <input
               type="number"
               min="0"
@@ -437,7 +482,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Monthly Goal Allocation (INR)</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Monthly Goal Allocation (INR)</label>
             <input
               type="number"
               min="0"
@@ -447,7 +492,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Assumed Loan Rate (% p.a.)</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Assumed Loan Rate (% p.a.)</label>
             <input
               type="number"
               min="0"
@@ -458,7 +503,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Loan Tenure (Months)</label>
+            <label className="mb-1 block text-xs font-medium text-[#0F172A]">Loan Tenure (Months)</label>
             <input
               type="number"
               min="1"
@@ -468,66 +513,88 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             />
           </div>
           <div className="flex items-end">
-            <button type="submit" disabled={busy} className="btn-primary w-full py-2 text-sm">
+            <button type="submit" disabled={busy} className="btn-indigo w-full py-2 text-sm">
               Compare Options
             </button>
           </div>
         </form>
 
         {affordabilityResult && emiResult && (
-          <div className="mt-6 grid grid-cols-1 gap-4 border-t border-[#DCE3EE] pt-5 md:grid-cols-2">
-            <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-[#0B1F3A]">Option A: Save First / Buy Outright</h4>
-                <span
-                  className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                    affordabilityResult.can_afford_outright
-                      ? 'bg-[#0F7A55] text-white'
-                      : 'border border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A]'
-                  }`}
-                >
-                  {affordabilityResult.can_afford_outright ? 'Affordable After Buffer' : 'Requires Saving First'}
-                </span>
+          <div className="mt-6 space-y-4 border-t border-[#E2E8F0] pt-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="card-subtle space-y-2 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-sm font-bold text-[#0F172A]">Option A: Save First / Buy Outright</h4>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      affordabilityResult.can_afford_outright
+                        ? 'bg-[#ECFDF5] text-[#059669]'
+                        : 'bg-[#FFFFFF] text-[#475569] ring-1 ring-[#E2E8F0]'
+                    }`}
+                  >
+                    {affordabilityResult.can_afford_outright ? 'Affordable After Buffer' : 'Save First'}
+                  </span>
+                </div>
+                <p className="text-xs text-[#475569]">
+                  Usable cash after keeping {bufferMonths} month(s) buffer ({formatInr(affordabilityResult.recommended_safety_buffer)}):{' '}
+                  <strong className="text-[#0F172A]">{formatInr(affordabilityResult.usable_cash_after_buffer)}</strong>
+                </p>
+                <p className="text-xs text-[#475569]">
+                  Outright shortfall: <strong className="text-[#0F172A]">{formatInr(affordabilityResult.shortfall_if_outright)}</strong>
+                  {affordabilityResult.months_to_save_first !== null && affordabilityResult.months_to_save_first !== undefined
+                    ? ` · Est. ${affordabilityResult.months_to_save_first} month(s) to save`
+                    : ' · Surplus is not positive enough to save automatically'}
+                </p>
+                <p className="text-xs font-semibold text-[#059669]">
+                  Total paid: {formatInr(affordabilityResult.purchase_price)} (Rs 0 interest)
+                </p>
               </div>
-              <p className="text-xs text-[#0B1F3A]/80">
-                Usable cash after keeping {bufferMonths} month(s) safety buffer ({formatInr(affordabilityResult.recommended_safety_buffer)}):{' '}
-                <strong>{formatInr(affordabilityResult.usable_cash_after_buffer)}</strong>
-              </p>
-              <p className="text-xs text-[#0B1F3A]/80">
-                Outright shortfall: <strong>{formatInr(affordabilityResult.shortfall_if_outright)}</strong>
-                {affordabilityResult.months_to_save_first !== null && affordabilityResult.months_to_save_first !== undefined
-                  ? ` · Est. ${affordabilityResult.months_to_save_first} month(s) to save the shortfall`
-                  : ' · Surplus is not positive enough to save automatically'}
-              </p>
-              <p className="text-xs text-[#0B1F3A]/70">Total paid: {formatInr(affordabilityResult.purchase_price)} (Rs 0 interest)</p>
-              <p className="text-[11px] text-[#0B1F3A]/60">{affordabilityResult.formula_breakdown}</p>
+
+              <div className="card-subtle space-y-2 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-sm font-bold text-[#0F172A]">Option B: Loan / EMI ({emiResult.label})</h4>
+                  <span className="rounded-full bg-[#FFFFFF] px-2.5 py-0.5 text-xs font-semibold text-[#4F46E5] ring-1 ring-[#DDE5F4]">
+                    Estimate
+                  </span>
+                </div>
+                <p className="text-xs text-[#475569]">
+                  Estimated Monthly EMI: <strong className="text-[#0F172A]">{formatInr(emiResult.estimated_monthly_emi)}/mo</strong> for {emiResult.tenure_months} months
+                </p>
+                <p className="text-xs text-[#475569]">
+                  Total Repayment: <strong className="text-[#0F172A]">{formatInr(emiResult.total_repayment)}</strong> (includes{' '}
+                  <strong className="text-[#DC2626]">{formatInr(emiResult.total_interest)}</strong> estimated interest)
+                </p>
+                <p className="text-xs text-[#475569]">
+                  Fits within net surplus after goals:{' '}
+                  <strong className="text-[#0F172A]">
+                    {affordabilityResult.emi_comparison.emi_fits_within_net_monthly_surplus ? 'Yes' : 'No (tight cash flow)'}
+                  </strong>
+                </p>
+              </div>
             </div>
 
-            <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-[#0B1F3A]">Option B: Loan / EMI ({emiResult.label})</h4>
-                <span className="rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5 text-xs font-semibold text-[#0B1F3A]">
-                  Estimate
-                </span>
-              </div>
-              <p className="text-xs text-[#0B1F3A]/80">
-                Estimated Monthly EMI: <strong>{formatInr(emiResult.estimated_monthly_emi)}/mo</strong> for {emiResult.tenure_months} months
-              </p>
-              <p className="text-xs text-[#0B1F3A]/80">
-                Total Repayment: <strong>{formatInr(emiResult.total_repayment)}</strong> (includes{' '}
-                <strong className="text-[#B91C1C]">{formatInr(emiResult.total_interest)}</strong> estimated interest)
-              </p>
-              <p className="text-xs text-[#0B1F3A]/80">
-                Fits within net surplus after goals:{' '}
-                <strong>
-                  {affordabilityResult.emi_comparison.emi_fits_within_net_monthly_surplus ? 'Yes' : 'No (tight cash flow)'}
-                </strong>
-              </p>
-              <p className="text-[11px] text-[#0B1F3A]/60">Formula: {emiResult.formula}</p>
-            </div>
-
-            <div className="md:col-span-2 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] p-3 text-xs text-[#0B1F3A]/75">
-              <strong>Visible Assumptions:</strong> {affordabilityResult.assumptions.join(' | ')}
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowCompareDetails((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#4F46E5] hover:underline"
+              >
+                {showCompareDetails ? 'Hide formulas & assumptions' : 'View formulas & assumptions'}
+                {showCompareDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+              {showCompareDetails && (
+                <div className="mt-2 space-y-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs text-[#475569]">
+                  <p>
+                    <strong className="text-[#0F172A]">Outright Breakdown:</strong> {affordabilityResult.formula_breakdown}
+                  </p>
+                  <p>
+                    <strong className="text-[#0F172A]">EMI Formula:</strong> {emiResult.formula}
+                  </p>
+                  <p>
+                    <strong className="text-[#0F172A]">Assumptions:</strong> {affordabilityResult.assumptions.join(' | ')}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}

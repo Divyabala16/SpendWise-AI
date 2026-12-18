@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { formatDateShort, formatInr } from '../lib/format';
 import type { Bill, HouseholdMember, Iou, Loan, Transaction } from '../types/finance';
 import { ConfirmDialog } from './ConfirmDialog';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 interface MoneyTabProps {
   householdId: string;
@@ -89,6 +90,18 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
   // Confirm delete state
   const [pendingDelete, setPendingDelete] = useState<{ kind: MoneySection; id: string; label: string } | null>(null);
+
+  const ledgerSummary = useMemo(() => {
+    const sharedIncome = transactions
+      .filter((t) => t.type === 'income' && t.included_in_household_totals)
+      .reduce((acc, t) => acc + t.amount, 0);
+    const sharedExpenses = transactions
+      .filter((t) => t.type === 'expense' && t.included_in_household_totals)
+      .reduce((acc, t) => acc + t.amount, 0);
+    const unpaidBillsTotal = bills.filter((b) => b.status !== 'paid').reduce((acc, b) => acc + b.amount, 0);
+    const activeEmiTotal = loans.filter((l) => l.status === 'active').reduce((acc, l) => acc + l.emi_amount, 0);
+    return { sharedIncome, sharedExpenses, unpaidBillsTotal, activeEmiTotal };
+  }, [transactions, bills, loans]);
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((tx) => {
@@ -285,8 +298,37 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Sub-navigation */}
-      <div className="flex flex-wrap gap-2">
+      {/* Header + Horizontal Ledger Summary */}
+      <div className="hero-header-wash space-y-4 p-5">
+        <div>
+          <h2 className="text-lg font-bold text-[#0F172A] sm:text-xl">Money Management</h2>
+          <p className="text-xs text-[#475569]">
+            Record shared or private transactions, track recurring bills, manage active loan EMIs, and settle family IOUs.
+          </p>
+        </div>
+
+        <HorizontalScrollStrip ariaLabel="Money ledger summary" itemGapClass="gap-3">
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Shared Income</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#059669]">{formatInr(ledgerSummary.sharedIncome)}</p>
+          </div>
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Shared Expenses</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#0F172A]">{formatInr(ledgerSummary.sharedExpenses)}</p>
+          </div>
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Unpaid Bills</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#4F46E5]">{formatInr(ledgerSummary.unpaidBillsTotal)}</p>
+          </div>
+          <div className="card-surface min-w-[190px] flex-1 snap-start p-3.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Monthly Loan EMIs</p>
+            <p className="mt-1 text-lg font-bold tabular-nums text-[#0F172A]">{formatInr(ledgerSummary.activeEmiTotal)}</p>
+          </div>
+        </HorizontalScrollStrip>
+      </div>
+
+      {/* Horizontal Sub-Navigation Pills */}
+      <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
         {(
           [
             ['transactions', `Transactions (${transactions.length})`],
@@ -299,10 +341,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
             key={key}
             type="button"
             onClick={() => setSection(key)}
-            className={`rounded-lg border px-4 py-2 text-sm font-semibold ${
+            className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition ${
               section === key
-                ? 'border-[#0F7A55] bg-[#0F7A55] text-white'
-                : 'border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A]'
+                ? 'bg-[#4F46E5] text-white shadow-sm'
+                : 'border border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:text-[#0F172A]'
             }`}
           >
             {label}
@@ -311,7 +353,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] px-4 py-3 text-sm text-[#B91C1C]">
+        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">
           {error}
         </div>
       )}
@@ -319,8 +361,8 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {/* TRANSACTIONS */}
       {section === 'transactions' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <form onSubmit={handleSaveTransaction} className="card-surface space-y-3 p-5">
-            <h3 className="text-base font-semibold text-[#0B1F3A]">
+          <form onSubmit={handleSaveTransaction} className="card-surface h-fit space-y-3 p-5">
+            <h3 className="text-base font-bold text-[#0F172A]">
               {editingTxId ? 'Edit Transaction' : 'Add Income or Expense'}
             </h3>
             <div className="grid grid-cols-2 gap-2">
@@ -332,10 +374,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                     setTxType(t);
                     if (t === 'income') setTxCategory('Salary');
                   }}
-                  className={`rounded-lg border py-2 text-xs font-semibold capitalize ${
+                  className={`rounded-xl border py-2 text-xs font-semibold capitalize transition ${
                     txType === t
-                      ? 'border-[#0F7A55] bg-[#0F7A55] text-white'
-                      : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A]'
+                      ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]'
                   }`}
                 >
                   {t}
@@ -343,7 +385,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               ))}
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Family Member</label>
+              <label className="mb-1 block text-xs font-medium text-[#0F172A]">Family Member</label>
               <select className="input-field" value={txMemberId} onChange={(e) => setTxMemberId(e.target.value)}>
                 <option value="">Household Shared</option>
                 {members.map((m) => (
@@ -355,7 +397,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Category</label>
+                <label className="mb-1 block text-xs font-medium text-[#0F172A]">Category</label>
                 <select className="input-field" value={txCategory} onChange={(e) => setTxCategory(e.target.value)}>
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -365,7 +407,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Amount (INR)</label>
+                <label className="mb-1 block text-xs font-medium text-[#0F172A]">Amount (INR)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -380,11 +422,11 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Date</label>
+                <label className="mb-1 block text-xs font-medium text-[#0F172A]">Date</label>
                 <input type="date" required className="input-field" value={txDate} onChange={(e) => setTxDate(e.target.value)} />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Payment Mode</label>
+                <label className="mb-1 block text-xs font-medium text-[#0F172A]">Payment Mode</label>
                 <select
                   className="input-field"
                   value={txMode}
@@ -399,7 +441,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Description</label>
+              <label className="mb-1 block text-xs font-medium text-[#0F172A]">Description</label>
               <input
                 type="text"
                 className="input-field"
@@ -408,7 +450,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 placeholder="e.g. Weekly vegetables, BESCOM bill"
               />
             </div>
-            <div className="flex flex-col gap-2 pt-1 text-xs text-[#0B1F3A]">
+            <div className="flex flex-col gap-2 pt-1 text-xs text-[#475569]">
               <label className="inline-flex items-center gap-2">
                 <input type="checkbox" checked={txRecurring} onChange={(e) => setTxRecurring(e.target.checked)} />
                 Recurring monthly entry
@@ -432,21 +474,21 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
           <div className="card-surface p-5 lg:col-span-2">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-base font-semibold text-[#0B1F3A]">Transaction History</h3>
+              <h3 className="text-base font-bold text-[#0F172A]">Transaction History</h3>
               <div className="flex flex-wrap gap-2">
                 <input
                   type="text"
                   placeholder="Search description..."
-                  className="input-field w-44"
+                  className="input-field w-40 sm:w-44"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
-                <select className="input-field w-32" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+                <select className="input-field w-28" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
                   <option value="all">All Types</option>
                   <option value="income">Income</option>
                   <option value="expense">Expense</option>
                 </select>
-                <select className="input-field w-40" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
+                <select className="input-field w-36" value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
                   <option value="all">All Categories</option>
                   {CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -454,7 +496,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                     </option>
                   ))}
                 </select>
-                <select className="input-field w-36" value={filterMember} onChange={(e) => setFilterMember(e.target.value)}>
+                <select className="input-field w-32" value={filterMember} onChange={(e) => setFilterMember(e.target.value)}>
                   <option value="all">All Members</option>
                   {members.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -466,14 +508,14 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
             </div>
 
             {filteredTransactions.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-8 text-center text-sm text-[#0B1F3A]/70">
-                No matching transactions found. Add an entry using the form on the left.
+              <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center text-sm text-[#475569]">
+                No matching transactions found. Add an entry using the form.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-sm tabular-nums">
                   <thead>
-                    <tr className="border-b border-[#DCE3EE] text-xs uppercase text-[#0B1F3A]/60">
+                    <tr className="border-b border-[#E2E8F0] text-xs uppercase text-[#64748B]">
                       <th className="py-2 pr-2">Date</th>
                       <th className="py-2 pr-2">Details</th>
                       <th className="py-2 pr-2">Member</th>
@@ -481,32 +523,32 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                       <th className="py-2 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#DCE3EE]">
+                  <tbody className="divide-y divide-[#E2E8F0]">
                     {filteredTransactions.map((tx) => (
                       <tr key={tx.id}>
-                        <td className="py-2.5 pr-2 text-xs text-[#0B1F3A]/70">{formatDateShort(tx.transaction_date)}</td>
+                        <td className="py-2.5 pr-2 text-xs text-[#64748B]">{formatDateShort(tx.transaction_date)}</td>
                         <td className="py-2.5 pr-2">
-                          <p className="font-medium text-[#0B1F3A]">{tx.description || tx.category}</p>
-                          <p className="text-xs text-[#0B1F3A]/60">
+                          <p className="font-semibold text-[#0F172A]">{tx.description || tx.category}</p>
+                          <p className="text-xs text-[#64748B]">
                             {tx.category} · {tx.payment_mode}
                             {tx.is_private ? ' · Private (excluded)' : ''}
                           </p>
                         </td>
-                        <td className="py-2.5 pr-2 text-xs text-[#0B1F3A]/80">{tx.member_name || 'Shared'}</td>
+                        <td className="py-2.5 pr-2 text-xs text-[#475569]">{tx.member_name || 'Shared'}</td>
                         <td
-                          className={`py-2.5 pr-2 text-right font-semibold ${
-                            tx.type === 'income' ? 'text-[#0F7A55]' : 'text-[#0B1F3A]'
+                          className={`py-2.5 pr-2 text-right font-bold ${
+                            tx.type === 'income' ? 'text-[#059669]' : 'text-[#0F172A]'
                           }`}
                         >
                           {tx.type === 'income' ? '+' : '-'}
                           {formatInr(tx.amount)}
                         </td>
                         <td className="py-2.5 text-right">
-                          <div className="inline-flex gap-2">
+                          <div className="inline-flex gap-1.5">
                             <button
                               type="button"
                               onClick={() => startEditTx(tx)}
-                              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#4F46E5] hover:bg-[#EEF2FF]"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
                               Edit
@@ -520,7 +562,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                                   label: tx.description || tx.category,
                                 })
                               }
-                              className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#F7F9FC]"
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               Delete
@@ -540,8 +582,8 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {/* BILLS */}
       {section === 'bills' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <form onSubmit={handleCreateBill} className="card-surface space-y-3 p-5">
-            <h3 className="text-base font-semibold text-[#0B1F3A]">Add Recurring Bill</h3>
+          <form onSubmit={handleCreateBill} className="card-surface h-fit space-y-3 p-5">
+            <h3 className="text-base font-bold text-[#0F172A]">Add Recurring Bill</h3>
             <input
               type="text"
               required
@@ -587,7 +629,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 onChange={(e) => setBillDueDate(e.target.value)}
               />
             </div>
-            <label className="inline-flex items-center gap-2 text-xs text-[#0B1F3A]">
+            <label className="inline-flex items-center gap-2 text-xs text-[#475569]">
               <input type="checkbox" checked={billAutopay} onChange={(e) => setBillAutopay(e.target.checked)} />
               Auto-pay / mandate enabled
             </label>
@@ -598,25 +640,25 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           </form>
 
           <div className="card-surface p-5 lg:col-span-2">
-            <h3 className="mb-4 text-base font-semibold text-[#0B1F3A]">Household Bills & Reminders</h3>
+            <h3 className="mb-4 text-base font-bold text-[#0F172A]">Household Bills &amp; Reminders</h3>
             {bills.length === 0 ? (
-              <p className="text-sm text-[#0B1F3A]/70">No recurring bills recorded yet.</p>
+              <p className="text-sm text-[#475569]">No recurring bills recorded yet.</p>
             ) : (
               <div className="space-y-3">
                 {bills.map((bill) => (
                   <div
                     key={bill.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#DCE3EE] p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] p-4"
                   >
                     <div>
-                      <p className="font-semibold text-[#0B1F3A]">{bill.title}</p>
-                      <p className="text-xs text-[#0B1F3A]/70">
+                      <p className="font-semibold text-[#0F172A]">{bill.title}</p>
+                      <p className="text-xs text-[#64748B]">
                         {bill.category} · {bill.frequency} · Due {formatDateShort(bill.next_due_date)}
                         {bill.is_autopay ? ' · Auto-pay' : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-[#0B1F3A]">{formatInr(bill.amount)}</span>
+                    <div className="flex items-center gap-3 tabular-nums">
+                      <span className="font-bold text-[#0F172A]">{formatInr(bill.amount)}</span>
                       <button
                         type="button"
                         onClick={async () => {
@@ -627,10 +669,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                         }}
                         className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                           bill.status === 'paid'
-                            ? 'border-[#0F7A55] bg-[#0F7A55] text-white'
+                            ? 'border-[#059669] bg-[#059669] text-white'
                             : bill.status === 'overdue'
-                              ? 'border-[#B91C1C] text-[#B91C1C]'
-                              : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A]'
+                              ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+                              : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'
                         }`}
                       >
                         {bill.status === 'paid' ? 'Paid' : 'Mark Paid'}
@@ -638,7 +680,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setPendingDelete({ kind: 'bills', id: bill.id, label: bill.title })}
-                        className="text-xs font-medium text-[#B91C1C] hover:underline"
+                        className="text-xs font-medium text-[#DC2626] hover:underline"
                       >
                         Delete
                       </button>
@@ -654,8 +696,8 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {/* LOANS */}
       {section === 'loans' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <form onSubmit={handleCreateLoan} className="card-surface space-y-3 p-5">
-            <h3 className="text-base font-semibold text-[#0B1F3A]">Add Loan & EMI</h3>
+          <form onSubmit={handleCreateLoan} className="card-surface h-fit space-y-3 p-5">
+            <h3 className="text-base font-bold text-[#0F172A]">Add Loan &amp; EMI</h3>
             <input
               type="text"
               required
@@ -727,25 +769,25 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           </form>
 
           <div className="card-surface p-5 lg:col-span-2">
-            <h3 className="mb-4 text-base font-semibold text-[#0B1F3A]">Active & Closed Loans</h3>
+            <h3 className="mb-4 text-base font-bold text-[#0F172A]">Active &amp; Closed Loans</h3>
             {loans.length === 0 ? (
-              <p className="text-sm text-[#0B1F3A]/70">No loans or EMIs recorded.</p>
+              <p className="text-sm text-[#475569]">No loans or EMIs recorded.</p>
             ) : (
               <div className="space-y-3">
                 {loans.map((loan) => (
-                  <div key={loan.id} className="rounded-lg border border-[#DCE3EE] p-4">
+                  <div key={loan.id} className="rounded-xl border border-[#E2E8F0] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <h4 className="font-semibold text-[#0B1F3A]">
+                        <h4 className="font-semibold text-[#0F172A]">
                           {loan.lender_name} · {loan.loan_type}
                         </h4>
-                        <p className="text-xs text-[#0B1F3A]/70">
+                        <p className="text-xs text-[#64748B]">
                           Interest: {loan.annual_interest_rate}% p.a. · {loan.remaining_months}/{loan.tenure_months} months left
                         </p>
                       </div>
-                      <div className="text-right">
-                        <p className="text-sm font-bold text-[#0B1F3A]">EMI: {formatInr(loan.emi_amount)}/mo</p>
-                        <p className="text-xs text-[#0B1F3A]/70">
+                      <div className="text-right tabular-nums">
+                        <p className="text-sm font-bold text-[#0F172A]">EMI: {formatInr(loan.emi_amount)}/mo</p>
+                        <p className="text-xs text-[#64748B]">
                           Outstanding: {formatInr(loan.outstanding_principal)}
                         </p>
                       </div>
@@ -766,7 +808,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setPendingDelete({ kind: 'loans', id: loan.id, label: loan.lender_name })}
-                        className="text-xs font-medium text-[#B91C1C] hover:underline"
+                        className="text-xs font-medium text-[#DC2626] hover:underline"
                       >
                         Delete
                       </button>
@@ -782,18 +824,18 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {/* FAMILY IOUs */}
       {section === 'ious' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <form onSubmit={handleCreateIou} className="card-surface space-y-3 p-5">
-            <h3 className="text-base font-semibold text-[#0B1F3A]">Record Family IOU</h3>
+          <form onSubmit={handleCreateIou} className="card-surface h-fit space-y-3 p-5">
+            <h3 className="text-base font-bold text-[#0F172A]">Record Family IOU</h3>
             <div className="grid grid-cols-2 gap-2">
               {(['lent', 'borrowed'] as const).map((dir) => (
                 <button
                   key={dir}
                   type="button"
                   onClick={() => setIouDirection(dir)}
-                  className={`rounded-lg border py-2 text-xs font-semibold capitalize ${
+                  className={`rounded-xl border py-2 text-xs font-semibold capitalize ${
                     iouDirection === dir
-                      ? 'border-[#0F7A55] bg-[#0F7A55] text-white'
-                      : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A]'
+                      ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]'
                   }`}
                 >
                   {dir === 'lent' ? 'We Lent' : 'We Borrowed'}
@@ -846,34 +888,34 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           </form>
 
           <div className="card-surface p-5 lg:col-span-2">
-            <h3 className="mb-4 text-base font-semibold text-[#0B1F3A]">Family IOUs Ledger</h3>
+            <h3 className="mb-4 text-base font-bold text-[#0F172A]">Family IOUs Ledger</h3>
             {ious.length === 0 ? (
-              <p className="text-sm text-[#0B1F3A]/70">No family IOUs recorded.</p>
+              <p className="text-sm text-[#475569]">No family IOUs recorded.</p>
             ) : (
               <div className="space-y-3">
                 {ious.map((iou) => (
                   <div
                     key={iou.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#DCE3EE] p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] p-4"
                   >
                     <div>
-                      <p className="font-semibold text-[#0B1F3A]">
+                      <p className="font-semibold text-[#0F172A]">
                         {iou.direction === 'lent' ? 'Lent to ' : 'Borrowed from '}
                         {iou.counterparty_name}
                       </p>
-                      <p className="text-xs text-[#0B1F3A]/70">
+                      <p className="text-xs text-[#64748B]">
                         {iou.due_date ? `Due ${formatDateShort(iou.due_date)}` : 'No due date'}
                         {iou.notes ? ` · ${iou.notes}` : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 tabular-nums">
                       <span
                         className={`font-bold ${
                           iou.is_settled
-                            ? 'text-[#0B1F3A]/50 line-through'
+                            ? 'text-[#94A3B8] line-through'
                             : iou.direction === 'lent'
-                              ? 'text-[#0F7A55]'
-                              : 'text-[#B91C1C]'
+                              ? 'text-[#059669]'
+                              : 'text-[#DC2626]'
                         }`}
                       >
                         {formatInr(iou.amount)}
@@ -886,8 +928,8 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                         }}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                           iou.is_settled
-                            ? 'border-[#0F7A55] bg-[#0F7A55] text-white'
-                            : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A]'
+                            ? 'border-[#059669] bg-[#059669] text-white'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'
                         }`}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -898,7 +940,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                         onClick={() =>
                           setPendingDelete({ kind: 'ious', id: iou.id, label: iou.counterparty_name })
                         }
-                        className="text-xs font-medium text-[#B91C1C] hover:underline"
+                        className="text-xs font-medium text-[#DC2626] hover:underline"
                       >
                         Delete
                       </button>

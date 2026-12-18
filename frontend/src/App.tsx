@@ -1,5 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bot, ChevronDown, Menu, Settings, User, Users } from 'lucide-react';
+import {
+  Bot,
+  ChevronDown,
+  Compass,
+  LayoutDashboard,
+  LineChart,
+  Menu,
+  PiggyBank,
+  Settings,
+  Target,
+  User,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { AnalysisSessionBar } from './components/AnalysisSessionBar';
 import { ChatDrawer } from './components/ChatDrawer';
 import { CsvUploadModal } from './components/CsvUploadModal';
@@ -33,14 +46,23 @@ import type {
   UnifiedAnalysisResponse,
 } from './types/finance';
 
-const MAIN_TABS: MainTab[] = ['Home', 'Money', 'Goals', 'Save & Benefits', 'Investments', 'Insights'];
+const MAIN_TAB_CONFIG: Array<{ tab: MainTab; icon: React.ComponentType<{ className?: string }> }> = [
+  { tab: 'Home', icon: LayoutDashboard },
+  { tab: 'Money', icon: Wallet },
+  { tab: 'Goals', icon: Target },
+  { tab: 'Save & Benefits', icon: PiggyBank },
+  { tab: 'Investments', icon: Compass },
+  { tab: 'Insights', icon: LineChart },
+];
 
 export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('Home');
+  const [scrollToForecast, setScrollToForecast] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<'family' | 'settings' | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [queuedChatPrompt, setQueuedChatPrompt] = useState<string | null>(null);
 
   const [serviceStatus, setServiceStatus] = useState<ServiceStatus | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -160,8 +182,6 @@ export function App() {
         setServiceStatus(st);
 
         if (st.demo_mode) {
-          // Local development Demo Mode: open directly into fictional demo household
-          // without requiring Supabase login or sending fake demo-token headers.
           setAuthTokenGetter(async () => null);
           setAuthRefreshHandler(null);
           setUnauthorizedHandler(null);
@@ -191,7 +211,6 @@ export function App() {
           const validToken = await getValidAccessToken();
           if (!active) return;
           if (!validToken) {
-            // Clear any stale/malformed browser session so unauthenticated users see login cleanly
             await supabase.auth.signOut({ scope: 'local' });
             clearWorkspaceState();
             setNeedsAuth(true);
@@ -199,7 +218,6 @@ export function App() {
           }
           await loadHouseholdWorkspace();
         } else {
-          // Backend requires Supabase JWTs; never fall back to sending 'demo-token'
           setAuthTokenGetter(async () => null);
           setAuthRefreshHandler(null);
           setUnauthorizedHandler(null);
@@ -227,6 +245,16 @@ export function App() {
       setUnauthorizedHandler(null);
     };
   }, [clearWorkspaceState, loadHouseholdWorkspace]);
+
+  useEffect(() => {
+    if (activeTab === 'Insights' && scrollToForecast) {
+      const timer = window.setTimeout(() => {
+        document.getElementById('chronos-forecast')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setScrollToForecast(false);
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activeTab, scrollToForecast]);
 
   const handleSupabaseAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -327,18 +355,42 @@ export function App() {
     setUnifiedAnalysis(fcRes);
   };
 
+  const handleOpenChat = (initialPrompt?: string) => {
+    if (initialPrompt && initialPrompt.trim()) {
+      setQueuedChatPrompt(initialPrompt.trim());
+    }
+    setChatOpen(true);
+  };
+
+  const handleOpenForecasting = () => {
+    setActiveTab('Insights');
+    setScrollToForecast(true);
+  };
+
   const activeSession = unifiedAnalysis?.session || analysisSessions.find((s) => s.is_active) || null;
 
   if (needsAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F9FC] p-4">
-        <div className="card-surface w-full max-w-md p-6 space-y-4">
-          <h1 className="text-xl font-bold text-[#0B1F3A]">SpendWise AI</h1>
-          <p className="text-xs text-[#0B1F3A]/75">
+      <div className="flex min-h-screen items-center justify-center bg-[#F5F7FB] p-4">
+        <div className="card-surface w-full max-w-md space-y-4 p-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#059669] text-sm font-bold text-white">
+              SW
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-[#0F172A]">SpendWise AI</h1>
+              <p className="text-xs text-[#475569]">Household Finance Workspace</p>
+            </div>
+          </div>
+          <p className="text-xs text-[#475569]">
             Sign in with your Supabase household account. We never store Aadhaar, PAN, UPI PINs, or card numbers.
           </p>
-          {error && <div className="rounded border border-[#B91C1C] p-2.5 text-xs text-[#B91C1C]">{error}</div>}
-          {authMsg && <div className="rounded border border-[#0F7A55] p-2.5 text-xs text-[#0F7A55]">{authMsg}</div>}
+          {error && (
+            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#DC2626]">{error}</div>
+          )}
+          {authMsg && (
+            <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-xs text-[#059669]">{authMsg}</div>
+          )}
           <form onSubmit={handleSupabaseAuth} className="space-y-3">
             <input
               type="email"
@@ -356,14 +408,14 @@ export function App() {
               value={authPassword}
               onChange={(e) => setAuthPassword(e.target.value)}
             />
-            <button type="submit" className="btn-primary w-full py-2.5 text-sm">
+            <button type="submit" className="btn-indigo w-full py-2.5 text-sm">
               {authMode === 'signin' ? 'Sign In' : 'Create Account'}
             </button>
           </form>
           <button
             type="button"
             onClick={() => setAuthMode(authMode === 'signin' ? 'signup' : 'signin')}
-            className="text-xs font-medium text-[#0F7A55] underline"
+            className="text-xs font-semibold text-[#4F46E5] underline"
           >
             {authMode === 'signin' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
           </button>
@@ -373,61 +425,72 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC] text-[#0B1F3A]">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-[#DCE3EE] bg-[#FFFFFF]">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F7A55] text-sm font-bold text-white">
+    <div className="min-h-screen bg-[#F5F7FB] text-[#0F172A]">
+      {/* Top Horizontal Navigation */}
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-[#FFFFFF]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('Home')}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#059669] text-sm font-bold text-white shadow-sm">
               SW
             </div>
             <div>
-              <h1 className="text-base font-bold leading-tight text-[#0B1F3A]">SpendWise AI</h1>
-              <p className="text-[11px] text-[#0B1F3A]/65">Indian Household Finance</p>
+              <h1 className="text-base font-bold leading-tight text-[#0F172A]">SpendWise AI</h1>
+              <p className="text-[11px] font-medium text-[#64748B]">Indian Household Finance</p>
             </div>
-          </div>
+          </button>
 
-          {/* Exactly Six Main Tabs (Desktop) */}
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
-            {MAIN_TABS.map((tab) => {
+          {/* Desktop Segmented Horizontal Tabs */}
+          <nav
+            className="hidden items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1 lg:flex"
+            aria-label="Main navigation"
+          >
+            {MAIN_TAB_CONFIG.map(({ tab, icon: Icon }) => {
               const active = activeTab === tab;
               return (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
-                    active ? 'bg-[#0F7A55] text-white' : 'text-[#0B1F3A] hover:bg-[#F7F9FC]'
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-[#4F46E5] text-white shadow-sm'
+                      : 'text-[#475569] hover:bg-[#FFFFFF] hover:text-[#0F172A]'
                   }`}
                 >
-                  {tab}
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Right Actions: Ask AI + Profile Menu (Family Profile & Settings live here) */}
+          {/* Right Actions: Ask AI + Profile Menu */}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setChatOpen(true)}
-              className="btn-secondary hidden items-center gap-1.5 px-3 py-1.5 text-xs sm:inline-flex"
+              onClick={() => handleOpenChat()}
+              className="btn-indigo inline-flex items-center gap-1.5 px-3 py-1.5 text-xs shadow-sm"
             >
-              <Bot className="h-4 w-4 text-[#0F7A55]" />
-              Ask AI
+              <Bot className="h-4 w-4" />
+              <span className="hidden sm:inline">Ask AI</span>
             </button>
 
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setProfileMenuOpen((v) => !v)}
-                className="flex items-center gap-1.5 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                className="flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
                 aria-expanded={profileMenuOpen}
                 aria-label="Open profile menu"
               >
-                <User className="h-4 w-4 text-[#0F7A55]" />
+                <User className="h-3.5 w-3.5 text-[#4F46E5]" />
                 <span className="hidden sm:inline">{profile?.display_name || 'Profile'}</span>
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
               </button>
 
               {profileMenuOpen && (
@@ -438,9 +501,9 @@ export function App() {
                       setProfileMenuOpen(false);
                       setProfileModal('family');
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F5F7FB]"
                   >
-                    <Users className="h-4 w-4 text-[#0F7A55]" />
+                    <Users className="h-4 w-4 text-[#059669]" />
                     Family Profile
                   </button>
                   <button
@@ -449,10 +512,10 @@ export function App() {
                       setProfileMenuOpen(false);
                       setProfileModal('settings');
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F5F7FB]"
                   >
-                    <Settings className="h-4 w-4 text-[#0B1F3A]" />
-                    Settings & Privacy
+                    <Settings className="h-4 w-4 text-[#4F46E5]" />
+                    Settings &amp; Privacy
                   </button>
                 </div>
               )}
@@ -461,7 +524,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="rounded-lg border border-[#DCE3EE] p-2 lg:hidden"
+              className="rounded-lg border border-[#E2E8F0] p-2 text-[#0F172A] lg:hidden"
               aria-label="Toggle navigation menu"
             >
               <Menu className="h-4 w-4" />
@@ -469,11 +532,36 @@ export function App() {
           </div>
         </div>
 
-        {/* Mobile Nav Drawer */}
+        {/* Tablet / Mobile Horizontal Scrollable Tab Strip (always smooth & accessible on smaller viewports) */}
+        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 lg:hidden">
+          <nav
+            aria-label="Horizontal navigation"
+            className="no-scrollbar flex items-center gap-1.5 overflow-x-auto scroll-smooth"
+          >
+            {MAIN_TAB_CONFIG.map(({ tab, icon: Icon }) => {
+              const active = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    active ? 'bg-[#4F46E5] text-white' : 'bg-[#FFFFFF] text-[#475569] ring-1 ring-[#E2E8F0]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Mobile Quick Grid Drawer */}
         {mobileMenuOpen && (
-          <div className="border-t border-[#DCE3EE] bg-[#FFFFFF] px-4 py-3 lg:hidden">
+          <div className="border-t border-[#E2E8F0] bg-[#FFFFFF] px-4 py-3 lg:hidden">
             <div className="grid grid-cols-2 gap-2">
-              {MAIN_TABS.map((tab) => (
+              {MAIN_TAB_CONFIG.map(({ tab }) => (
                 <button
                   key={tab}
                   type="button"
@@ -481,8 +569,8 @@ export function App() {
                     setActiveTab(tab);
                     setMobileMenuOpen(false);
                   }}
-                  className={`rounded-lg px-3 py-2 text-left text-sm font-semibold ${
-                    activeTab === tab ? 'bg-[#0F7A55] text-white' : 'bg-[#F7F9FC] text-[#0B1F3A]'
+                  className={`rounded-xl px-3 py-2 text-left text-xs font-semibold ${
+                    activeTab === tab ? 'bg-[#4F46E5] text-white' : 'bg-[#F5F7FB] text-[#0F172A]'
                   }`}
                 >
                   {tab}
@@ -495,12 +583,12 @@ export function App() {
 
       {/* Status Banner (Demo Mode / Unconfigured External Services) */}
       {serviceStatus && (serviceStatus.demo_mode || !serviceStatus.gemini_configured) && (
-        <div className="border-b border-[#DCE3EE] bg-[#FFFFFF]">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-[#0B1F3A]/80 sm:px-6">
+        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-[11px] text-[#475569] sm:px-6">
             <span>
-              <strong>Status:</strong> {serviceStatus.message}
+              <strong className="text-[#0F172A]">Status:</strong> {serviceStatus.message}
             </span>
-            <span className="text-[#0B1F3A]/60">Live market rate feeds: Not connected</span>
+            <span className="text-[#64748B]">Live market rate feeds: Not connected</span>
           </div>
         </div>
       )}
@@ -520,13 +608,13 @@ export function App() {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {error && (
-          <div className="mb-4 rounded-lg border border-[#B91C1C] bg-[#FFFFFF] px-4 py-3 text-sm text-[#B91C1C]">
+          <div className="mb-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#DC2626]">
             {error}
           </div>
         )}
 
         {loading ? (
-          <div className="card-surface p-8 text-center text-sm text-[#0B1F3A]">Loading SpendWise AI...</div>
+          <div className="card-surface p-8 text-center text-sm text-[#475569]">Loading SpendWise AI...</div>
         ) : (
           household && (
             <>
@@ -537,7 +625,8 @@ export function App() {
                   recentTransactions={transactions}
                   onDeleteTransaction={handleDeleteTransactionOnHome}
                   onNavigate={setActiveTab}
-                  onOpenChat={() => setChatOpen(true)}
+                  onOpenForecasting={handleOpenForecasting}
+                  onOpenChat={handleOpenChat}
                   onOpenInputHub={openInputHub}
                 />
               )}
@@ -586,6 +675,8 @@ export function App() {
         householdId={household?.id || null}
         activeSession={activeSession}
         geminiConfigured={Boolean(serviceStatus?.gemini_configured)}
+        queuedPrompt={queuedChatPrompt}
+        onConsumeQueuedPrompt={() => setQueuedChatPrompt(null)}
       />
 
       {household && (

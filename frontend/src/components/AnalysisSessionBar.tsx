@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Database, FileSpreadsheet, GitCompare, PlusCircle, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Database, FileSpreadsheet, GitCompare, PlusCircle, Trash2 } from 'lucide-react';
 import type { AnalysisSessionComparisonResponse, AnalysisSessionSummary } from '../types/finance';
 import { formatInr } from '../lib/format';
 import { ConfirmDialog } from './ConfirmDialog';
+import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 interface AnalysisSessionBarProps {
   sessions: AnalysisSessionSummary[];
@@ -47,29 +48,29 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
   };
 
   return (
-    <div className="border-b border-[#DCE3EE] bg-[#FFFFFF]">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+    <div className="border-b border-[#E2E8F0] bg-[#FFFFFF]">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2 sm:px-6">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2.5 py-1 font-semibold text-[#0B1F3A]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDE5F4] bg-[#EEF2FF]/70 px-3 py-1 font-semibold text-[#0F172A]">
             {activeSession?.data_source === 'csv_upload' ? (
-              <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F7A55]" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-[#4F46E5]" />
             ) : (
-              <Database className="h-3.5 w-3.5 text-[#0F7A55]" />
+              <Database className="h-3.5 w-3.5 text-[#059669]" />
             )}
-            Active Dataset: {activeSession?.session_name || 'Manual Household Ledger'}
+            <span>Active Dataset: {activeSession?.session_name || 'Manual Household Ledger'}</span>
           </span>
 
-          <span className="rounded border border-[#DCE3EE] px-2 py-0.5 text-[11px] font-medium text-[#0B1F3A]">
-            Source: {activeSession?.data_source === 'csv_upload' ? 'CSV Upload' : 'Manual Entry'}
+          <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-[#475569] ring-1 ring-[#E2E8F0]">
+            {activeSession?.data_source === 'csv_upload' ? 'CSV Upload' : 'Manual Entry'}
           </span>
 
           {activeSession?.analysis_period && (
-            <span className="rounded border border-[#DCE3EE] px-2 py-0.5 text-[11px] text-[#0B1F3A]/80">
-              Period: {activeSession.analysis_period}
+            <span className="rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] text-[#475569] ring-1 ring-[#E2E8F0]">
+              {activeSession.analysis_period}
             </span>
           )}
 
-          <span className="rounded border border-[#DCE3EE] px-2 py-0.5 text-[11px] text-[#0B1F3A]/80">
+          <span className="hidden rounded-full bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] text-[#475569] ring-1 ring-[#E2E8F0] sm:inline-flex">
             Quality: {activeSession?.data_quality_status || 'clean'}
           </span>
         </div>
@@ -90,73 +91,72 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
               setManageOpen((v) => !v);
               setComparison(null);
             }}
-            className="btn-secondary px-3 py-1.5 text-xs"
+            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
           >
-            Datasets & Sessions ({sessions.length})
+            <span>Datasets &amp; Sessions ({sessions.length})</span>
+            {manageOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#64748B]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />}
           </button>
         </div>
       </div>
 
       {activeSession?.overlapping_period_warning && (
-        <div className="border-t border-[#DCE3EE] bg-[#F7F9FC] px-4 py-1.5 text-xs text-[#0B1F3A] sm:px-6">
+        <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-1.5 text-xs text-[#334155] sm:px-6">
           <div className="mx-auto max-w-7xl">
-            <strong>Notice:</strong> {activeSession.overlapping_period_warning}
+            <strong className="text-[#0F172A]">Period Notice:</strong> {activeSession.overlapping_period_warning}
           </div>
         </div>
       )}
 
       {manageOpen && (
-        <div className="border-t border-[#DCE3EE] bg-[#F7F9FC] px-4 py-4 sm:px-6">
+        <div className="border-t border-[#E2E8F0] bg-[#F5F7FB] px-4 py-4 sm:px-6">
           <div className="mx-auto max-w-7xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[#0B1F3A]">
-                Analysis Sessions History (Manual & Uploaded CSVs stay strictly separate)
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#475569]">
+                Analysis Sessions History (Manual &amp; Uploaded CSVs stay strictly separate)
               </h3>
               {approvedSessions.length >= 2 && (
                 <button
                   type="button"
                   onClick={handleCompareAll}
-                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1 text-xs"
+                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
                 >
-                  <GitCompare className="h-3.5 w-3.5 text-[#0F7A55]" />
+                  <GitCompare className="h-3.5 w-3.5 text-[#4F46E5]" />
                   Compare Approved Sessions
                 </button>
               )}
             </div>
 
-            {compareErr && (
-              <p className="text-xs text-[#B91C1C]">{compareErr}</p>
-            )}
+            {compareErr && <p className="text-xs font-medium text-[#DC2626]">{compareErr}</p>}
 
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+            <HorizontalScrollStrip ariaLabel="Analysis sessions" itemGapClass="gap-3">
               {sessions.map((s) => {
                 const canActivate = s.data_source === 'manual' || s.processing_status === 'approved_and_analyzed';
                 return (
                   <div
                     key={s.session_id}
-                    className={`rounded-lg border p-3 ${
-                      s.is_active ? 'border-[#0F7A55] bg-[#FFFFFF]' : 'border-[#DCE3EE] bg-[#FFFFFF]'
+                    className={`w-72 shrink-0 snap-start rounded-xl border bg-[#FFFFFF] p-3.5 transition ${
+                      s.is_active ? 'border-[#4F46E5] ring-1 ring-[#4F46E5]/20' : 'border-[#E2E8F0]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold text-[#0B1F3A]">{s.session_name}</p>
-                        <p className="text-[11px] text-[#0B1F3A]/70">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-[#0F172A]">{s.session_name}</p>
+                        <p className="mt-0.5 text-[11px] text-[#475569]">
                           {s.data_source === 'csv_upload' ? 'CSV Upload' : 'Manual Ledger'} · {s.analysis_period || 'No period'}
                         </p>
-                        <p className="text-[11px] text-[#0B1F3A]/65">
+                        <p className="mt-0.5 text-[11px] text-[#64748B]">
                           Status: {s.processing_status}
                           {s.row_count ? ` · ${s.row_count} rows` : ''}
                         </p>
                       </div>
                       {s.is_active && (
-                        <span className="rounded bg-[#0F7A55] px-2 py-0.5 text-[10px] font-semibold text-white">
+                        <span className="shrink-0 rounded-full bg-[#4F46E5] px-2 py-0.5 text-[10px] font-semibold text-white">
                           Active
                         </span>
                       )}
                     </div>
 
-                    <div className="mt-2.5 flex items-center gap-2">
+                    <div className="mt-3 flex items-center gap-2">
                       {!s.is_active && (
                         <button
                           type="button"
@@ -178,7 +178,7 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(s)}
-                          className="inline-flex items-center gap-1 rounded border border-[#DCE3EE] px-2 py-1 text-[11px] font-medium text-[#B91C1C] hover:bg-[#F7F9FC]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] px-2 py-1 text-[11px] font-medium text-[#DC2626] hover:bg-[#FEF2F2]"
                         >
                           <Trash2 className="h-3 w-3" />
                           Delete
@@ -188,16 +188,16 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
                   </div>
                 );
               })}
-            </div>
+            </HorizontalScrollStrip>
 
             {comparison && (
-              <div className="card-surface p-4 space-y-2">
-                <h4 className="text-xs font-bold text-[#0B1F3A]">Side-by-Side Session Comparison</h4>
-                <p className="text-[11px] text-[#0B1F3A]/70">{comparison.note}</p>
+              <div className="card-surface space-y-2 p-4">
+                <h4 className="text-xs font-bold text-[#0F172A]">Side-by-Side Session Comparison</h4>
+                <p className="text-[11px] text-[#475569]">{comparison.note}</p>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full text-left text-xs tabular-nums">
                     <thead>
-                      <tr className="border-b border-[#DCE3EE] text-[#0B1F3A]/70">
+                      <tr className="border-b border-[#E2E8F0] text-[#64748B]">
                         <th className="py-1.5 pr-3">Session</th>
                         <th className="py-1.5 pr-3">Source</th>
                         <th className="py-1.5 pr-3">Period</th>
@@ -209,10 +209,10 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
                     </thead>
                     <tbody>
                       {comparison.compared_sessions.map((item) => (
-                        <tr key={item.session_id} className="border-b border-[#DCE3EE]/60">
-                          <td className="py-1.5 pr-3 font-semibold">{item.session_name}</td>
-                          <td className="py-1.5 pr-3">{item.data_source}</td>
-                          <td className="py-1.5 pr-3">{item.analysis_period || 'N/A'}</td>
+                        <tr key={item.session_id} className="border-b border-[#E2E8F0]/60">
+                          <td className="py-1.5 pr-3 font-semibold text-[#0F172A]">{item.session_name}</td>
+                          <td className="py-1.5 pr-3 text-[#475569]">{item.data_source}</td>
+                          <td className="py-1.5 pr-3 text-[#475569]">{item.analysis_period || 'N/A'}</td>
                           <td className="py-1.5 pr-3">
                             {item.monthly_income !== null && item.monthly_income !== undefined
                               ? formatInr(item.monthly_income)
@@ -228,7 +228,7 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
                               ? formatInr(item.monthly_surplus)
                               : 'Unavailable'}
                           </td>
-                          <td className="py-1.5 pr-3 font-semibold">
+                          <td className="py-1.5 pr-3 font-semibold text-[#0F172A]">
                             {item.stability_score !== null && item.stability_score !== undefined
                               ? `${item.stability_score}/100 (${item.stability_status})`
                               : item.stability_status}

@@ -23,23 +23,23 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/40 p-4">
-      <div className="card-surface w-full max-w-md p-6 shadow-lg" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 p-4 backdrop-blur-[1px]">
+      <div className="card-surface w-full max-w-md p-6 shadow-xl" role="dialog" aria-modal="true">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 text-[#B91C1C]">
+          <div className="flex items-center gap-2 text-[#DC2626]">
             <AlertTriangle className="h-5 w-5 shrink-0" />
-            <h3 className="text-base font-semibold text-[#0B1F3A]">{title}</h3>
+            <h3 className="text-base font-bold text-[#0F172A]">{title}</h3>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="rounded p-1 text-[#0B1F3A]/60 hover:bg-[#F7F9FC]"
+            className="rounded-lg p-1 text-[#64748B] hover:bg-[#F8FAFC]"
             aria-label="Close confirmation"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-3 text-sm text-[#0B1F3A]/80">{message}</p>
+        <p className="mt-3 text-sm text-[#475569]">{message}</p>
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={onCancel} className="btn-secondary px-4 py-2 text-sm" disabled={loading}>
             Cancel
@@ -48,7 +48,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className="rounded-lg bg-[#B91C1C] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-xl bg-[#DC2626] px-4 py-2 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
           >
             {loading ? 'Deleting...' : confirmLabel}
           </button>
