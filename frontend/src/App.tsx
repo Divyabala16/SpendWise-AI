@@ -698,7 +698,9 @@ export function App() {
                     bills={bills}
                     loans={loans}
                     ious={ious}
+                    unifiedAnalysis={unifiedAnalysis}
                     onRefresh={refreshActive}
+                    onOpenInputHub={openInputHub}
                   />
                 )}
                 {activeTab === 'Goals' && (
