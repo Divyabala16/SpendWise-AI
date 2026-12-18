@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { FinancialStabilityAssessment } from '../types/finance';
-import { HorizontalScrollStrip } from './HorizontalScrollStrip';
 
 interface StabilityCardProps {
   assessment: FinancialStabilityAssessment;
@@ -12,112 +11,107 @@ export const StabilityCard: React.FC<StabilityCardProps> = ({ assessment }) => {
 
   const statusLabel =
     assessment.status === 'strong'
-      ? 'Strong'
+      ? 'Strong Position'
       : assessment.status === 'moderate'
-        ? 'Moderate'
+        ? 'Steady / Moderate'
         : assessment.status === 'needs_attention'
           ? 'Needs Attention'
           : 'Insufficient Data';
 
   const statusBadgeClass =
     assessment.status === 'strong'
-      ? 'bg-[#ECFDF5] text-[#059669] ring-1 ring-[#A7F3D0]'
+      ? 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]'
       : assessment.status === 'needs_attention'
-        ? 'bg-[#FEF2F2] text-[#DC2626] ring-1 ring-[#FECACA]'
-        : 'bg-[#EEF2FF] text-[#4F46E5] ring-1 ring-[#C7D2FE]';
+        ? 'border-[#B91C1C]/30 bg-[#FEF2F2] text-[#B91C1C]'
+        : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A]';
+
+  const scoreColorClass =
+    assessment.overall_score === null || assessment.overall_score === undefined
+      ? 'text-[#0B1F3A]'
+      : assessment.overall_score >= 75
+        ? 'text-[#0F7A55]'
+        : assessment.overall_score < 50
+          ? 'text-[#B91C1C]'
+          : 'text-[#0B1F3A]';
 
   return (
-    <div className="card-surface space-y-5 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#059669]">
-              <ShieldCheck className="h-5 w-5" />
+    <section aria-label="Household financial health overview" className="card-surface space-y-5 p-5 sm:p-6">
+      <div className="flex flex-col justify-between gap-4 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-start">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">Household Financial Health Score</h3>
+              <span className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass}`}>
+                {statusLabel}
+              </span>
+              <span className="rounded-md border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[11px] font-medium text-[#42546D]">
+                Calculated from Records
+              </span>
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-bold text-[#0F172A]">Financial Stability Assessment</h3>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass}`}>
-                  {statusLabel}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#475569]">{assessment.scoring_rule}</p>
-            </div>
+            <p className="mt-1 text-xs text-[#42546D] sm:text-sm">{assessment.scoring_rule}</p>
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#DDE5F4] bg-[#F8FAFF] px-4 py-2.5 text-right">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">Rule-Based Score</p>
-          <p
-            className={`text-2xl font-bold tabular-nums ${
-              assessment.overall_score === null || assessment.overall_score === undefined
-                ? 'text-[#0F172A]'
-                : assessment.overall_score >= 75
-                  ? 'text-[#059669]'
-                  : assessment.overall_score < 50
-                    ? 'text-[#DC2626]'
-                    : 'text-[#4F46E5]'
-            }`}
-          >
+        <div className="shrink-0 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] px-4 py-3 sm:text-right">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Stability Score</p>
+          <p className={`mt-0.5 text-2xl font-bold tabular-nums ${scoreColorClass}`}>
             {assessment.overall_score !== null && assessment.overall_score !== undefined
               ? `${assessment.overall_score} / 100`
               : 'Unavailable'}
           </p>
-          <p className="text-[11px] text-[#64748B]">
-            Metric coverage: {assessment.available_weight_coverage_pct}%
-          </p>
+          <p className="text-xs text-[#42546D]">Data coverage: {assessment.available_weight_coverage_pct}%</p>
         </div>
       </div>
 
-      {/* Component Indicators (Horizontal Rail on smaller screens, clean row on desktop) */}
-      <HorizontalScrollStrip ariaLabel="Stability indicators" itemGapClass="gap-3">
+      {/* 4 Component Metrics Grid (Clean on Desktop, Tablet & Mobile without hidden horizontal scroll) */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {assessment.indicators.map((ind) => {
           const indColor =
             ind.status === 'healthy'
-              ? 'text-[#059669]'
+              ? 'text-[#0F7A55]'
               : ind.status === 'needs_attention'
-                ? 'text-[#DC2626]'
-                : 'text-[#0F172A]';
+                ? 'text-[#B91C1C]'
+                : 'text-[#0B1F3A]';
           return (
-            <div
-              key={ind.key}
-              className="card-subtle min-w-[220px] flex-1 snap-start space-y-1.5 p-3.5"
-            >
+            <div key={ind.key} className="card-subtle space-y-1.5 p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#0F172A]">{ind.label}</span>
-                <span className="rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[10px] font-semibold text-[#64748B] ring-1 ring-[#E2E8F0]">
-                  Wt {ind.weight}%
+                <span className="text-xs font-bold text-[#0B1F3A]">{ind.label}</span>
+                <span className="shrink-0 rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#42546D]">
+                  Weight {ind.weight}%
                 </span>
               </div>
               <p className={`text-lg font-bold tabular-nums ${indColor}`}>{ind.value_display}</p>
-              <p className="text-[11px] text-[#475569]">
-                Score:{' '}
+              <p className="text-xs text-[#42546D]">
+                Points:{' '}
                 {ind.weighted_points !== null && ind.weighted_points !== undefined
                   ? `${ind.weighted_points} / ${ind.max_points}`
-                  : 'Excluded (missing)'}
+                  : 'Excluded (missing data)'}
               </p>
               {showFormulas && (
-                <p className="border-t border-[#E2E8F0] pt-1.5 text-[10px] leading-relaxed text-[#64748B]">
+                <p className="border-t border-[#DCE3EE] pt-1.5 text-[11px] leading-relaxed text-[#42546D]">
                   {ind.formula}
                 </p>
               )}
             </div>
           );
         })}
-      </HorizontalScrollStrip>
+      </div>
 
-      {/* Positive Indicators & Identified Risks */}
+      {/* Strengths vs. Risks */}
       {(assessment.positive_indicators.length > 0 || assessment.risks.length > 0) && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 space-y-2">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-[#059669]">
-              <CheckCircle2 className="h-4 w-4" />
-              Positive Indicators
+          <div className="rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 space-y-2">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#0F7A55]">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>What Looks Healthy</span>
             </p>
             {assessment.positive_indicators.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No positive threshold metrics available yet.</p>
+              <p className="text-xs text-[#42546D]">No healthy threshold indicators available yet.</p>
             ) : (
-              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#334155]">
+              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#42546D]">
                 {assessment.positive_indicators.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
@@ -125,15 +119,15 @@ export const StabilityCard: React.FC<StabilityCardProps> = ({ assessment }) => {
             )}
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 space-y-2">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-[#DC2626]">
-              <ShieldAlert className="h-4 w-4" />
-              Identified Financial Risks
+          <div className="rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 space-y-2">
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#B91C1C]">
+              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              <span>Financial Risks to Watch</span>
             </p>
             {assessment.risks.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No critical threshold risks flagged on available indicators.</p>
+              <p className="text-xs text-[#42546D]">No critical threshold risks flagged on available records.</p>
             ) : (
-              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#334155]">
+              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#42546D]">
                 {assessment.risks.map((item, i) => (
                   <li key={i}>{item}</li>
                 ))}
@@ -143,17 +137,22 @@ export const StabilityCard: React.FC<StabilityCardProps> = ({ assessment }) => {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
-        <p className="text-[11px] text-[#64748B]">{assessment.disclaimer}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EE] pt-3">
+        <p className="text-xs text-[#42546D]">{assessment.disclaimer}</p>
         <button
           type="button"
+          aria-expanded={showFormulas}
           onClick={() => setShowFormulas((v) => !v)}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#4F46E5] hover:underline"
+          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
         >
-          {showFormulas ? 'Hide indicator formulas' : 'Show indicator formulas'}
-          {showFormulas ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          <span>{showFormulas ? 'Hide score formulas' : 'Show score formulas'}</span>
+          {showFormulas ? (
+            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
         </button>
       </div>
-    </div>
+    </section>
   );
 };
