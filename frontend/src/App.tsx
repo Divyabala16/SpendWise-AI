@@ -51,25 +51,25 @@ const MAIN_TAB_CONFIG: Array<{
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { tab: 'Home', shortLabel: 'Home', subtitle: 'Overview of your household money this month', icon: LayoutDashboard },
-  { tab: 'Money', shortLabel: 'Money', subtitle: 'Track income, spending, bills, loans, and family IOUs', icon: Wallet },
-  { tab: 'Goals', shortLabel: 'Goals', subtitle: 'Plan savings targets and compare buying options', icon: Target },
+  { tab: 'Home', shortLabel: 'Home', subtitle: 'Monthly money overview', icon: LayoutDashboard },
+  { tab: 'Money', shortLabel: 'Money', subtitle: 'Income, expenses, bills, loans & IOUs', icon: Wallet },
+  { tab: 'Goals', shortLabel: 'Goals', subtitle: 'Savings targets & EMI check', icon: Target },
   {
     tab: 'Save & Benefits',
     shortLabel: 'Save',
-    subtitle: 'Review potential savings and official government schemes',
+    subtitle: 'Savings options & government schemes',
     icon: PiggyBank,
   },
   {
     tab: 'Investments',
     shortLabel: 'Invest',
-    subtitle: 'Understand Indian investment options and risk levels',
+    subtitle: 'Options, risks & compounding',
     icon: Compass,
   },
   {
     tab: 'Insights',
     shortLabel: 'Insights',
-    subtitle: 'Explore trends, stability, and future projections',
+    subtitle: 'Health score, trends & forecasts',
     icon: LineChart,
   },
 ];
@@ -646,7 +646,7 @@ export function App() {
               <span>
                 <strong className="text-[#0B1F3A]">Status:</strong> {serviceStatus.message}
               </span>
-              <span>Live market rate feeds: Not connected</span>
+              <span>Market feeds: Not connected</span>
             </div>
           </div>
         )}

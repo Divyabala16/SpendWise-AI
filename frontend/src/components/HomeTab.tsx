@@ -71,7 +71,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Greeting & Short Household Overview */}
+      {/* 1. Greeting & Primary Action */}
       <section aria-label="Household greeting" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55] [overflow-wrap:anywhere]">
@@ -80,7 +80,6 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               : `Household Summary · ${activeSummary.period_label}`}
           </p>
           <h2 className="text-2xl font-bold text-[#0B1F3A] [overflow-wrap:anywhere]">{displayHouseholdName}</h2>
-          <p className="max-w-2xl text-base text-[#42546D]">{activeSummary.overall_narrative}</p>
         </div>
 
         <button
@@ -89,7 +88,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
         >
           <PlusCircle className="h-4 w-4" aria-hidden="true" />
-          <span>{isCsvActive ? 'Upload Another CSV' : 'Add Income or Expense'}</span>
+          <span>{isCsvActive ? 'Upload CSV' : 'Add entry'}</span>
         </button>
       </section>
 
@@ -106,15 +105,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             >
               {formatInr(cashflow.available_balance)}
             </p>
-            <p className="mt-2 text-sm text-[#42546D]">After recorded expenses, EMIs and bills.</p>
+            <p className="mt-2 text-sm text-[#42546D]">After expenses, EMIs, and bills.</p>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EE] pt-3 text-xs text-[#42546D]">
             <span>
-              Loans and scheduled bills:{' '}
+              EMIs &amp; bills:{' '}
               <strong className="tabular-nums text-[#0B1F3A]">{formatInr(cashflow.total_commitments)}</strong>
             </span>
             {activeSummary.private_entries_excluded_count > 0 && (
-              <span>{activeSummary.private_entries_excluded_count} private entry/entries kept separate</span>
+              <span>{activeSummary.private_entries_excluded_count} private entry kept separate</span>
             )}
           </div>
         </div>
@@ -128,7 +127,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 {formatInr(cashflow.confirmed_income)}
               </p>
             </div>
-            <p className="mt-3 text-xs text-[#42546D]">Confirmed shared money coming in</p>
+            <p className="mt-3 text-xs text-[#42546D]">Shared monthly income</p>
           </div>
 
           <div className="card-surface flex flex-col justify-between p-5">
@@ -138,7 +137,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 {formatInr(cashflow.recorded_expenses)}
               </p>
             </div>
-            <p className="mt-3 text-xs text-[#42546D]">Shared day-to-day spending before EMIs &amp; bills</p>
+            <p className="mt-3 text-xs text-[#42546D]">Before EMIs &amp; bills</p>
           </div>
         </div>
       </section>
@@ -146,18 +145,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       {/* 3. Single Meaningful Spending / Cash-Flow Visualization */}
       <section aria-label="Monthly spending overview" className="card-surface p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-[#0B1F3A]">
-              {chartView === 'cashflow'
-                ? 'How are we managing our money this month?'
-                : 'Where household money went'}
-            </h3>
-            <p className="text-sm text-[#42546D]">
-              {chartView === 'cashflow'
-                ? 'Monthly income compared with spending and loan repayments.'
-                : 'Shared expenses grouped by everyday category.'}
-            </p>
-          </div>
+          <h3 className="text-base font-bold text-[#0B1F3A]">
+            {chartView === 'cashflow' ? 'Income vs. Spending' : 'Spending by Category'}
+          </h3>
 
           <div
             role="group"
@@ -288,10 +278,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <div className="card-surface flex flex-col justify-between p-5">
           <div>
             <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">Upcoming payments</h3>
-                <p className="text-xs text-[#42546D]">Next scheduled bills and loan EMIs</p>
-              </div>
+              <h3 className="text-base font-bold text-[#0B1F3A]">Upcoming payments</h3>
               <button
                 type="button"
                 onClick={() => onNavigate('Money')}
@@ -337,22 +324,15 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         <div className="card-surface flex flex-col justify-between p-5">
           <div>
             <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">
-                  {isCsvActive ? 'Recent CSV months' : 'Recent activity'}
-                </h3>
-                <p className="text-xs text-[#42546D]">
-                  {isCsvActive
-                    ? 'Latest periods from your active uploaded file'
-                    : 'Latest entries · Complete history lives in Money'}
-                </p>
-              </div>
+              <h3 className="text-base font-bold text-[#0B1F3A]">
+                {isCsvActive ? 'Recent CSV months' : 'Recent activity'}
+              </h3>
               <button
                 type="button"
                 onClick={() => onNavigate(isCsvActive ? 'Insights' : 'Money')}
                 className="inline-flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold text-[#0F7A55] hover:underline"
               >
-                <span>{isCsvActive ? 'View all in Insights' : 'View all'}</span>
+                <span>{isCsvActive ? 'View in Insights' : 'View all'}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
@@ -441,7 +421,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={() => onNavigate('Goals')}
           className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
         >
-          <span>Manage savings goals</span>
+          <span>Savings goals</span>
           <ArrowRight className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
         </button>
         <button
@@ -449,7 +429,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={() => onNavigate('Save & Benefits')}
           className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
         >
-          <span>Check government schemes</span>
+          <span>Government schemes</span>
           <ArrowRight className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
         </button>
         <button
@@ -457,7 +437,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           onClick={onOpenForecasting}
           className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
         >
-          <span>View 12-month forecast &amp; insights</span>
+          <span>Forecasts &amp; insights</span>
           <ArrowRight className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
         </button>
       </nav>
@@ -467,9 +447,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         title="Delete Transaction?"
         message={
           txToDelete
-            ? `Are you sure you want to delete "${txToDelete.description || txToDelete.category}" (${formatInr(
+            ? `Delete "${txToDelete.description || txToDelete.category}" (${formatInr(
                 txToDelete.amount
-              )})? This will update all household totals and charts.`
+              )})? Household totals will update.`
             : ''
         }
         loading={deleting}

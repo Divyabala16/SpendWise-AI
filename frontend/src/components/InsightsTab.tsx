@@ -77,6 +77,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
   const [showAllFormulas, setShowAllFormulas] = useState(false);
   const [trendView, setTrendView] = useState<'chart' | 'table'>('chart');
   const [showForecastTable, setShowForecastTable] = useState(false);
+  const [showUncertaintyGuide, setShowUncertaintyGuide] = useState(false);
   const [showFiveYearAssumptions, setShowFiveYearAssumptions] = useState(false);
 
   // Editable 1-Year & 10-Year Scenario Controls
@@ -255,14 +256,11 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="min-w-0 space-y-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-              {isCsvActive ? `Uploaded CSV Insights · ${displaySourceName}` : `Manual Ledger Insights · ${activeSummary.period_label}`}
+              {isCsvActive ? `Uploaded CSV · ${displaySourceName}` : `Manual Ledger · ${activeSummary.period_label}`}
             </p>
             <h2 className="text-2xl font-bold text-[#0B1F3A] [overflow-wrap:anywhere]">
-              Household Financial Insights &amp; Outlook
+              Financial Insights &amp; Outlook
             </h2>
-            <p className="max-w-3xl text-sm text-[#42546D]">
-              {unifiedAnalysis?.value_provenance_note || activeSummary.value_labels_note}
-            </p>
           </div>
 
           <button
@@ -272,7 +270,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
             className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            <span>{downloading ? 'Preparing Report...' : 'Download Household Report'}</span>
+            <span>{downloading ? 'Preparing...' : 'Download report'}</span>
           </button>
         </div>
 
@@ -319,7 +317,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
       <section aria-label="Current financial highlights" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card-surface p-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Surplus</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Money Left / Mo</p>
             <span className="rounded border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0F7A55]">
               Calculated
             </span>
@@ -332,13 +330,13 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
             {formatInr(activeSummary.cashflow.available_balance)}
           </p>
           <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            12-month pace: {formatInr(activeSummary.cashflow.available_balance * 12)}/yr
+            Yearly pace: {formatInr(activeSummary.cashflow.available_balance * 12)}/yr
           </p>
         </div>
 
         <div className="card-surface p-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Income vs. Spend</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Income &amp; Expenses</p>
             <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[10px] font-semibold text-[#0B1F3A]">
               Recorded
             </span>
@@ -353,7 +351,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
 
         <div className="card-surface p-4">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Active Debt &amp; EMIs</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Debt &amp; EMIs</p>
             <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[10px] font-semibold text-[#0B1F3A]">
               Recorded
             </span>
@@ -387,10 +385,8 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
       <section aria-label="Financial resilience indicators" className="card-surface space-y-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-[#0B1F3A]">Key Resilience Ratios (Calculated)</h3>
-            <p className="text-xs text-[#42546D]">
-              Measures your emergency cushion, debt load, and savings rate using recorded numbers only.
-            </p>
+            <h3 className="text-base font-bold text-[#0B1F3A]">Financial Resilience</h3>
+            <p className="text-xs text-[#42546D]">Ability to handle unexpected costs and debt.</p>
           </div>
           <button
             type="button"
@@ -398,7 +394,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
             onClick={() => setShowAllFormulas((v) => !v)}
             className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
           >
-            <span>{showAllFormulas ? 'Hide formulas & caveats' : 'Show formulas & caveats'}</span>
+            <span>{showAllFormulas ? 'Hide formulas' : 'Show formulas'}</span>
             {showAllFormulas ? (
               <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
@@ -754,15 +750,15 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                    {forecastHorizon}-Month Financial Forecast (Chronos-Bolt)
+                    {forecastHorizon}-Month Forecast (Chronos-Bolt)
                   </h3>
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#0B1F3A]/25 bg-[#F7F9FC] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B1F3A]">
                     <Sparkles className="h-3 w-3 text-[#0F7A55]" aria-hidden="true" />
-                    Model Forecast — Not Guaranteed
+                    Estimates can vary
                   </span>
                 </div>
-                <p className="text-xs text-[#42546D] sm:text-sm">
-                  {unifiedAnalysis.forecast_readiness.reason} Compares your actual monthly history against statistical projections.
+                <p className="text-xs text-[#42546D]">
+                  {unifiedAnalysis.forecast_readiness.reason}
                 </p>
               </div>
             </div>
@@ -798,23 +794,35 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
             </div>
           </div>
 
-          {/* Plain-English Guide to Uncertainty Bands (p10, p50, p90) */}
-          <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-4 space-y-2">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F3A]">
-              <HelpCircle className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-              <span>How to Read Forecast Uncertainty (p10, p50, and p90) in Plain Language</span>
-            </p>
-            <div className="grid grid-cols-1 gap-2.5 text-xs text-[#42546D] md:grid-cols-3">
-              <p>
-                <strong className="text-[#0B1F3A]">Cautious Low End (p10):</strong> If months turn tighter than usual — roughly 9 out of 10 outcomes stay above this line.
-              </p>
-              <p>
-                <strong className="text-[#0B1F3A]">Typical Middle Path (p50):</strong> The model&apos;s central expected path based on past monthly trends.
-              </p>
-              <p>
-                <strong className="text-[#0B1F3A]">Favorable High End (p90):</strong> If months go better than usual — roughly 9 out of 10 outcomes stay below this line.
-              </p>
+          {/* Plain-English Uncertainty Guide (Progressive Disclosure) */}
+          <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] px-4 py-3 text-xs text-[#42546D]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-medium text-[#0B1F3A]">
+                <HelpCircle className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
+                Forecast ranges show low (p10), middle (p50), and high (p90) estimates — never guarantees.
+              </span>
+              <button
+                type="button"
+                aria-expanded={showUncertaintyGuide}
+                onClick={() => setShowUncertaintyGuide((v) => !v)}
+                className="font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
+              >
+                {showUncertaintyGuide ? 'Hide details' : 'Learn what p10 / p50 / p90 mean'}
+              </button>
             </div>
+            {showUncertaintyGuide && (
+              <div className="mt-2.5 grid grid-cols-1 gap-2 border-t border-[#DCE3EE] pt-2.5 md:grid-cols-3">
+                <p>
+                  <strong className="text-[#0B1F3A]">Low (p10):</strong> Tighter months (~9 in 10 outcomes stay above this).
+                </p>
+                <p>
+                  <strong className="text-[#0B1F3A]">Middle (p50):</strong> Central path from past trends.
+                </p>
+                <p>
+                  <strong className="text-[#0B1F3A]">High (p90):</strong> Favorable months (~9 in 10 outcomes stay below this).
+                </p>
+              </div>
+            )}
           </div>
 
           {!unifiedAnalysis.forecast_readiness.supported && unifiedAnalysis.forecast_readiness.limitations.length > 0 && (
@@ -952,11 +960,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                   onClick={() => setShowForecastTable((v) => !v)}
                   className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
                 >
-                  <span>
-                    {showForecastTable
-                      ? 'Hide historical vs. forecast month table'
-                      : 'View historical vs. forecast month-by-month numbers'}
-                  </span>
+                  <span>{showForecastTable ? 'Hide month table' : 'Show month table'}</span>
                   {showForecastTable ? (
                     <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
@@ -1074,15 +1078,13 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
       <section aria-label="1-year and 10-year financial scenarios" className="card-surface space-y-5 p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
           <div>
-            <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-              Savings Scenarios: 1-Year and 10-Year Outlook
-            </h3>
+            <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">1-Year &amp; 10-Year Scenarios</h3>
             <p className="text-sm text-[#42546D]">
-              Test how steady monthly saving, step-ups, and inflation could grow your household buffer under your chosen assumptions.
+              Illustrative savings growth from your assumptions — never guaranteed.
             </p>
           </div>
           <span className="shrink-0 rounded-md border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-1 text-xs font-semibold text-[#0B1F3A]">
-            Illustrative Scenario — Not Guaranteed
+            Assumption-Based
           </span>
         </div>
 
@@ -1193,7 +1195,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                   {formatInr(projection.one_year.estimated_nominal_value)}
                 </p>
                 <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-                  Money put in: {formatInr(projection.one_year.total_contributed)} · Today&apos;s buying power:{' '}
+                  Put in: {formatInr(projection.one_year.total_contributed)} · Worth today:{' '}
                   <strong className="text-[#0B1F3A]">{formatInr(projection.one_year.estimated_real_value)}</strong>
                 </p>
               </div>
@@ -1204,7 +1206,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                   {formatInr(projection.ten_year.estimated_nominal_value)}
                 </p>
                 <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-                  Money put in: {formatInr(projection.ten_year.total_contributed)} · Today&apos;s buying power:{' '}
+                  Put in: {formatInr(projection.ten_year.total_contributed)} · Worth today:{' '}
                   <strong className="text-[#0B1F3A]">{formatInr(projection.ten_year.estimated_real_value)}</strong>
                 </p>
               </div>

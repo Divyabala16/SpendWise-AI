@@ -174,7 +174,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />
             <span>
-              Do not share Aadhaar, PAN, OTPs, UPI PINs, or passwords. Calculations run on verified backend formulas.
+              Never share Aadhaar, PAN, OTPs, UPI PINs, or passwords.
             </span>
           </div>
         </div>
@@ -184,10 +184,9 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
           {messages.length === 0 && (
             <div className="space-y-3">
               <div className="card-surface p-4">
-                <p className="text-sm font-semibold text-[#0B1F3A]">Ask a question in plain language</p>
+                <p className="text-sm font-semibold text-[#0B1F3A]">Ask in plain words</p>
                 <p className="mt-1 text-xs leading-relaxed text-[#42546D]">
-                  I can explain your money left this month, monthly expenses, savings goals, upcoming bills, forecasts,
-                  or official government schemes.
+                  Ask about money left, expenses, bills, goals, forecasts, or official schemes.
                 </p>
               </div>
               <div className="space-y-2">

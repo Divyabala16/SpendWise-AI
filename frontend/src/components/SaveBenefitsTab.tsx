@@ -211,11 +211,11 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
       <section aria-label="Save and benefits header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-            Official Benefits &amp; Smart Savings
+            Benefits &amp; Smart Savings
           </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Save Money &amp; Explore Government Schemes</h2>
-          <p className="max-w-2xl text-sm text-[#42546D] sm:text-base">
-            See which Indian government schemes may match your household, review ways to trim everyday costs, and compare safe savings options.
+          <h2 className="text-2xl font-bold text-[#0B1F3A]">Save &amp; Government Schemes</h2>
+          <p className="text-sm text-[#42546D]">
+            Check relevant schemes, spot lower-cost ideas, and compare safe savings.
           </p>
         </div>
 
@@ -226,17 +226,14 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
           className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
         >
           <BookOpen className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-          <span>{showGlossary ? 'Hide Plain-English Guide' : 'Plain-English Terms Guide'}</span>
+          <span>{showGlossary ? 'Hide terms' : 'Terms guide'}</span>
         </button>
       </section>
 
       {/* Optional Plain-English Terminology Accordion */}
       {showGlossary && (
         <section aria-label="Plain-English terminology guide" className="card-surface p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[#0B1F3A]">Common Government &amp; Banking Terms Explained</h3>
-            <span className="text-xs text-[#42546D]">Quick reference</span>
-          </div>
+          <h3 className="mb-3 text-sm font-bold text-[#0B1F3A]">Terms Explained</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {GLOSSARY_TERMS.map((item) => (
               <div key={item.term} className="card-subtle p-3.5">
@@ -263,31 +260,31 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
           {/* 2. Monthly Money Snapshot (4 clean cards) */}
           <section aria-label="Household monthly savings summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Confirmed Income</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Income</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F7A55]">
                 {formatInr(data.household_monthly_savings_summary.confirmed_income)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Monthly money coming in</p>
+              <p className="mt-1 text-xs text-[#42546D]">Confirmed income</p>
             </div>
 
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Recorded Expenses</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Expenses</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
                 {formatInr(data.household_monthly_savings_summary.recorded_expenses)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Everyday household spending</p>
+              <p className="mt-1 text-xs text-[#42546D]">Everyday spending</p>
             </div>
 
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Commitments</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Bills &amp; EMIs</p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
                 {formatInr(data.household_monthly_savings_summary.total_commitments)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Loans, EMIs &amp; scheduled bills</p>
+              <p className="mt-1 text-xs text-[#42546D]">Monthly commitments</p>
             </div>
 
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Estimated Surplus</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Money Left</p>
               <p
                 className={`mt-1.5 text-xl font-bold tabular-nums ${
                   data.household_monthly_savings_summary.estimated_monthly_surplus < 0
@@ -297,18 +294,18 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
               >
                 {formatInr(data.household_monthly_savings_summary.estimated_monthly_surplus)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Available before savings goals</p>
+              <p className="mt-1 text-xs text-[#42546D]">Before savings goals</p>
             </div>
           </section>
 
-          {/* 3. Section Filter Pills (Focus on Schemes, Spending Ideas, Savings, or All) */}
+          {/* 3. Section Filter Pills */}
           <div role="tablist" aria-label="Save and benefits sections" className="flex flex-wrap gap-2">
             {(
               [
-                ['all', 'All Sections'],
-                ['schemes', `Government Schemes (${schemeCounts.total})`],
-                ['spending', `Lower Expenses (${data.spending_review_flags.length})`],
-                ['savings', `Safe Savings Options (${data.savings_products_comparison.length})`],
+                ['all', 'All'],
+                ['schemes', `Schemes (${schemeCounts.total})`],
+                ['spending', `Spending (${data.spending_review_flags.length})`],
+                ['savings', `Savings (${data.savings_products_comparison.length})`],
               ] as const
             ).map(([key, label]) => {
               const active = activeSection === key;
@@ -340,9 +337,9 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                     <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-[#0B1F3A]">Official Government Schemes &amp; Benefits</h3>
+                    <h3 className="text-lg font-bold text-[#0B1F3A]">Government Schemes</h3>
                     <p className="text-sm text-[#42546D]">
-                      Answer a few optional household questions to check which official schemes may apply, then verify directly on official portals.
+                      Add optional family details, then verify on official portals.
                     </p>
                   </div>
                 </div>
@@ -361,7 +358,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
               <div className="flex items-start gap-2.5 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 text-xs text-[#0B1F3A]">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0B1F3A]" aria-hidden="true" />
                 <p>
-                  <strong>Preliminary screening only — not guaranteed approval:</strong> Results below only highlight schemes that may be worth checking based on the details you share. Final eligibility and approval are decided solely by the official government portal (myScheme, India Post, or NHA). Never pay third-party agents claiming guaranteed approval.
+                  <strong>Preliminary check only — approval is never guaranteed:</strong> Official portals (myScheme, India Post, NHA) decide final eligibility. Never pay agents promising approval.
                 </p>
               </div>
 
@@ -375,7 +372,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">
-                    Step 1: Narrow Down by Your Household Details (Optional)
+                    Optional Household Filter
                   </p>
                   {hasCriteriaAnswers && (
                     <button
@@ -384,7 +381,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Clear Answers</span>
+                      <span>Clear</span>
                     </button>
                   )}
                 </div>
@@ -588,16 +585,12 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
 
                           <div className="space-y-2 text-sm text-[#42546D]">
                             <div>
-                              <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">
-                                What it provides &amp; key terms
-                              </p>
+                              <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Benefit &amp; terms</p>
                               <p className="mt-0.5">{scheme.possible_benefit_or_cost}</p>
                             </div>
 
                             <div>
-                              <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">
-                                Who may qualify
-                              </p>
+                              <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Who may qualify</p>
                               <p className="mt-0.5">{scheme.why_relevant}</p>
                             </div>
 
@@ -605,7 +598,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                               <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
                                 <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F3A]">
                                   <HelpCircle className="h-3.5 w-3.5 text-[#0B1F3A]" aria-hidden="true" />
-                                  <span>Conditions, documents &amp; details to verify officially</span>
+                                  <span>Documents &amp; checks needed</span>
                                 </p>
                                 <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[#42546D]">
                                   {scheme.missing_eligibility_details.map((detail, idx) => (
@@ -626,10 +619,10 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                               rel="noreferrer"
                               className="btn-navy inline-flex items-center gap-1.5 px-4 py-2 text-xs"
                             >
-                              <span>Verify &amp; Apply on Official Portal</span>
+                              <span>Official portal</span>
                               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                             </a>
-                            <span className="text-xs text-[#42546D]">Source checked: {scheme.last_checked_at}</span>
+                            <span className="text-xs text-[#42546D]">Checked: {scheme.last_checked_at}</span>
                           </div>
                         </div>
                       </article>
@@ -648,12 +641,8 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                   <Wallet className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                    Places Where Household Spending Might Be Lowered
-                  </h3>
-                  <p className="text-sm text-[#42546D]">
-                    Gentle observations from your recorded expenses and bills — ideas to review, never financial orders.
-                  </p>
+                  <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">Spending Ideas</h3>
+                  <p className="text-sm text-[#42546D]">Areas from your records worth reviewing.</p>
                 </div>
               </div>
 
@@ -701,9 +690,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                     <PiggyBank className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                      Safe Savings Options for Your Surplus
-                    </h3>
+                    <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">Safe Savings Options</h3>
                     <p className="text-sm text-[#42546D]">{data.ranking_transparency.scope}</p>
                   </div>
                 </div>
@@ -714,7 +701,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                   onClick={() => setShowRankingDetails((v) => !v)}
                   className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
                 >
-                  <span>{showRankingDetails ? 'Hide scoring method' : 'How fit scores are calculated'}</span>
+                  <span>{showRankingDetails ? 'Hide scoring method' : 'Show scoring method'}</span>
                   {showRankingDetails ? (
                     <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (

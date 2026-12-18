@@ -302,10 +302,10 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
       {/* 1. Header & Primary Action */}
       <section aria-label="Goals header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">Household Savings &amp; Planning</p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Savings Goals &amp; Purchase Planner</h2>
-          <p className="max-w-2xl text-sm text-[#42546D] sm:text-base">
-            See how much you have saved, how much to set aside each month, and whether saving first beats buying on EMI.
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">Savings &amp; Planning</p>
+          <h2 className="text-2xl font-bold text-[#0B1F3A]">Savings Goals &amp; Planner</h2>
+          <p className="text-sm text-[#42546D]">
+            Track savings targets and compare saving first vs. monthly EMI.
           </p>
         </div>
 
@@ -320,7 +320,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           ) : (
             <Plus className="h-4 w-4" aria-hidden="true" />
           )}
-          <span>{editingGoalId ? 'Editing Goal' : goalFormOpen ? 'Close Goal Form' : 'Create New Goal'}</span>
+          <span>{editingGoalId ? 'Editing goal' : goalFormOpen ? 'Close form' : 'New goal'}</span>
         </button>
       </section>
 
@@ -339,20 +339,20 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Total Target</p>
           <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">{formatInr(goalsTotals.target)}</p>
           <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            {formatInr(goalsTotals.remaining)} remaining overall
+            {formatInr(goalsTotals.remaining)} left to save
           </p>
         </div>
 
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Save Monthly Total</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Save Monthly</p>
           <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
             {formatInr(goalsTotals.monthlyNeededTotal)}/mo
           </p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">Overall progress: {goalsTotals.pct}%</p>
+          <p className="mt-1 text-xs text-[#42546D] tabular-nums">Progress: {goalsTotals.pct}%</p>
         </div>
 
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Surplus</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Money Left This Month</p>
           <p
             className={`mt-1.5 text-xl font-bold tabular-nums ${
               availableMonthlyBalance < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
@@ -360,7 +360,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           >
             {formatInr(availableMonthlyBalance)}
           </p>
-          <p className="mt-1 text-xs text-[#42546D]">Available from active household data</p>
+          <p className="mt-1 text-xs text-[#42546D]">From active household data</p>
         </div>
       </section>
 
@@ -383,14 +383,9 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
                   <Target className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A]">
-                    {editingGoalId ? 'Edit Savings Goal' : 'Create a New Savings Goal'}
-                  </h3>
-                  <p className="text-xs text-[#42546D]">
-                    We automatically calculate how much to set aside each month to reach your target date.
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-[#0B1F3A]">
+                  {editingGoalId ? 'Edit Goal' : 'New Savings Goal'}
+                </h3>
               </div>
               <button
                 type="button"
@@ -531,12 +526,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
       {/* 4. Active Savings Goals List */}
       <section aria-label="Household savings goals" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-lg font-bold text-[#0B1F3A]">Your Household Goals ({goals.length})</h3>
-            <p className="text-xs text-[#42546D]">
-              Add money anytime to update progress and recalculate monthly savings needed.
-            </p>
-          </div>
+          <h3 className="text-lg font-bold text-[#0B1F3A]">Your Goals ({goals.length})</h3>
         </div>
 
         {goals.length === 0 ? (
@@ -583,8 +573,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                       </div>
 
                       <p className="text-sm text-[#42546D]">
-                        Purpose: <strong className="font-medium text-[#0B1F3A]">{goal.category}</strong> ·{' '}
-                        {ownerName ? `For ${ownerName}` : 'Shared Family Goal'}
+                        {goal.category} · {ownerName || 'Shared Family Goal'}
                       </p>
 
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#42546D]">
@@ -659,14 +648,14 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                   {/* Clear 4-Metric Grid per Goal */}
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Already Saved</p>
+                      <p className="text-xs text-[#42546D]">Saved</p>
                       <p className="mt-0.5 text-base font-bold tabular-nums text-[#0F7A55]">
                         {formatInr(goal.current_amount)}
                       </p>
                     </div>
 
                     <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Remaining to Save</p>
+                      <p className="text-xs text-[#42546D]">Still Needed</p>
                       <p className="mt-0.5 text-base font-bold tabular-nums text-[#0B1F3A]">
                         {formatInr(goal.plan.amount_remaining)}
                       </p>
@@ -680,7 +669,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                     </div>
 
                     <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Monthly Saving Needed</p>
+                      <p className="text-xs text-[#42546D]">Save Monthly</p>
                       <p className="mt-0.5 text-base font-bold tabular-nums text-[#0B1F3A]">
                         {isCompleted ? '₹0/mo (Done)' : `${formatInr(goal.plan.estimated_monthly_saving_needed)}/mo`}
                       </p>
@@ -690,10 +679,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                   {/* Guided Inline Contribution Drawer */}
                   {isContribOpen && (
                     <div className="rounded-xl border border-[#0F7A55]/35 bg-[#F7F9FC] p-4">
-                      <p className="text-sm font-bold text-[#0B1F3A]">Add Money to “{goal.title}”</p>
-                      <p className="mt-0.5 text-xs text-[#42546D]">
-                        Enter the amount you put aside toward this goal. Remaining after target: {formatInr(goal.plan.amount_remaining)}.
-                      </p>
+                      <p className="text-sm font-bold text-[#0B1F3A]">Add savings to “{goal.title}”</p>
 
                       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
                         <div className="sm:col-span-3">
@@ -810,17 +796,17 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                Should We Save First or Buy on EMI?
+                Save First vs. Buy on EMI
               </h3>
               <p className="text-sm text-[#42546D]">
-                Compare buying from savings (while protecting your emergency cushion) against paying monthly instalments with interest.
+                Compare paying from savings against monthly EMI cost.
               </p>
             </div>
           </div>
 
           <div className="shrink-0 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-2 text-xs text-[#42546D]">
-            Active monthly surplus:{' '}
-            <strong className="tabular-nums text-[#0B1F3A]">{formatInr(availableMonthlyBalance)}/mo</strong>
+            Money left / mo:{' '}
+            <strong className="tabular-nums text-[#0B1F3A]">{formatInr(availableMonthlyBalance)}</strong>
           </div>
         </div>
 
@@ -1021,7 +1007,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                 onClick={() => setShowCompareDetails((v) => !v)}
                 className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
               >
-                <span>{showCompareDetails ? 'Hide calculation details' : 'See how this was calculated'}</span>
+                <span>{showCompareDetails ? 'Hide formulas' : 'Show formulas'}</span>
                 {showCompareDetails ? (
                   <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                 ) : (

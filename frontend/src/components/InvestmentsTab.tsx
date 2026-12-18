@@ -236,11 +236,11 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       <section aria-label="Investments education header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-            Educational Guide · Not Personalized Advice
+            Educational Guide · Not Advice
           </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Understand Savings &amp; Investment Options</h2>
-          <p className="max-w-2xl text-sm text-[#42546D] sm:text-base">
-            Learn how common Indian options compare in risk, lock-in access, taxes, and long-term compounding — without stock tips or sales pressure.
+          <h2 className="text-2xl font-bold text-[#0B1F3A]">Savings &amp; Investment Options</h2>
+          <p className="text-sm text-[#42546D]">
+            Compare risks, cash access, taxes, and growth over time.
           </p>
         </div>
 
@@ -251,16 +251,13 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
           className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
         >
           <BookOpen className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-          <span>{showGlossary ? 'Hide Financial Terms' : 'Plain-English Terms Guide'}</span>
+          <span>{showGlossary ? 'Hide terms' : 'Terms guide'}</span>
         </button>
       </section>
 
       {showGlossary && (
         <section aria-label="Plain-English financial terms" className="card-surface p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[#0B1F3A]">Unfamiliar Investment Terms Explained Simply</h3>
-            <span className="text-xs text-[#42546D]">Beginner glossary</span>
-          </div>
+          <h3 className="mb-3 text-sm font-bold text-[#0B1F3A]">Terms Explained</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {INVESTMENT_GLOSSARY.map((item) => (
               <div key={item.term} className="card-subtle p-3.5">
@@ -273,25 +270,24 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       )}
 
       {/* 2. SEBI Investor Education & Live Market Data Banner */}
-      <section aria-label="SEBI guidance and live market status" className="card-surface space-y-3 p-5">
+      <section aria-label="SEBI guidance and live market status" className="card-surface space-y-2.5 p-4 sm:p-5">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
-            <Info className="h-5 w-5" aria-hidden="true" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
+            <Info className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="space-y-2 text-xs text-[#42546D] sm:text-sm">
-            <p className="font-semibold text-[#0B1F3A]">Important Principle Before Investing (SEBI Investor Education)</p>
-            <p>
-              {data?.sebi_guidance.summary ||
-                'Investment choices depend on your goals, time horizon, and risk comfort. Returns are never guaranteed, and SpendWise AI does not recommend specific securities.'}
+          <div className="space-y-1.5 text-xs text-[#42546D]">
+            <p className="font-semibold text-[#0B1F3A]">
+              Educational comparison only — returns are never guaranteed and live rates are not connected.
             </p>
-            <div className="flex flex-wrap gap-4 pt-0.5 text-xs">
+            <p>{data?.sebi_guidance.summary || 'Consult a SEBI-registered Investment Adviser for personalized advice.'}</p>
+            <div className="flex flex-wrap gap-4 pt-0.5">
               <a
                 href="https://investor.sebi.gov.in/investment-thingsbeforeinv.html"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
               >
-                <span>SEBI: Things to consider before investing</span>
+                <span>SEBI: Before investing</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
               <a
@@ -300,17 +296,11 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
               >
-                <span>SEBI: Registered Investment Advisers</span>
+                <span>SEBI: Registered Advisers</span>
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </div>
           </div>
-        </div>
-
-        <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs text-[#42546D]">
-          <strong className="text-[#0B1F3A]">Live Market Rates Not Connected:</strong>{' '}
-          {data?.live_market_data_banner ||
-            'Live interest rates, bond yields, and NAVs are not connected; no invented figures are shown.'}
         </div>
       </section>
 
@@ -327,12 +317,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       {/* 3. Household Need Filter Bar */}
       <section aria-label="Filter educational categories" className="card-surface p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-bold text-[#0B1F3A]">Find Categories That Fit Your Household Need</h3>
-            <p className="text-xs text-[#42546D]">
-              Filter by when you need the money, how much value swing you can accept, and how quickly you need cash access.
-            </p>
-          </div>
+          <h3 className="text-base font-bold text-[#0B1F3A]">Filter by Need</h3>
           {hasFilters && (
             <button
               type="button"
@@ -340,7 +325,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset Filters</span>
+              <span>Reset</span>
             </button>
           )}
         </div>
@@ -466,10 +451,10 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
             </div>
             <div>
               <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                How Time &amp; Return Assumptions Change Your Money
+                Time &amp; Compounding Calculator
               </h3>
               <p className="text-sm text-[#42546D]">
-                Test how holding longer (1 vs. 5 vs. 10 years), compounding, and inflation affect an illustrative savings plan.
+                See how duration, return rate, and inflation change an estimate.
               </p>
             </div>
           </div>
@@ -553,7 +538,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
         </div>
 
         <p className="text-xs text-[#42546D]">
-          Try changing the assumed return rate above (for example, comparing a lower fixed-return assumption against a higher market-linked assumption) to see how compounding grows over 10 years — remember that higher potential returns carry higher risk of short-term loss.
+          Higher return assumptions involve higher risk of loss and are never guaranteed.
         </p>
 
         {calcResult && (
@@ -606,7 +591,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
                     onClick={() => setShowYearlyTable((v) => !v)}
                     className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
                   >
-                    <span>{showYearlyTable ? 'Hide year-by-year numbers' : 'View year-by-year numbers'}</span>
+                    <span>{showYearlyTable ? 'Hide table' : 'Year-by-year table'}</span>
                     {showYearlyTable ? (
                       <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : (

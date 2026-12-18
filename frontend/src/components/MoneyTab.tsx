@@ -508,10 +508,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
   };
 
   const primaryCtaLabel: Record<MoneySection, string> = {
-    transactions: editingTxId ? 'Editing Entry' : formOpen ? 'Close Entry Form' : 'Add Income or Expense',
-    bills: formOpen ? 'Close Bill Form' : 'Add Recurring Bill',
-    loans: formOpen ? 'Close Loan Form' : 'Add Loan & EMI',
-    ious: formOpen ? 'Close IOU Form' : 'Add Family IOU',
+    transactions: editingTxId ? 'Editing entry' : formOpen ? 'Close form' : 'Add entry',
+    bills: formOpen ? 'Close form' : 'Add bill',
+    loans: formOpen ? 'Close form' : 'Add loan',
+    ious: formOpen ? 'Close form' : 'Add IOU',
   };
 
   return (
@@ -520,30 +520,30 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       <section aria-label="Money header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-            {isCsvActive ? 'Uploaded CSV Active · Manual Household Ledger Below' : 'Manual Household Ledger'}
+            {isCsvActive ? 'Uploaded CSV Active · Manual Ledger Below' : 'Manual Household Ledger'}
           </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Household Money &amp; Commitments</h2>
-          <p className="max-w-2xl text-sm text-[#42546D] sm:text-base">
-            Track daily income and expenses, stay ahead of upcoming bills and loan EMIs, and keep track of family IOUs.
+          <h2 className="text-2xl font-bold text-[#0B1F3A]">Money &amp; Commitments</h2>
+          <p className="text-sm text-[#42546D]">
+            Track daily spending, bills, loan EMIs, and family IOUs.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:shrink-0">
           {onOpenInputHub && (
             <button
               type="button"
               onClick={() => onOpenInputHub('upload')}
-              className="btn-secondary inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm"
+              className="btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm"
             >
               <Upload className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-              <span>{isCsvActive ? 'Upload Another CSV' : 'Upload CSV'}</span>
+              <span>{isCsvActive ? 'Upload new CSV' : 'Upload CSV'}</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => openAddFormForSection(section)}
             aria-expanded={formOpen}
-            className="btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm"
+            className="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm"
           >
             {formOpen && !editingTxId ? (
               <X className="h-4 w-4" aria-hidden="true" />
@@ -561,18 +561,14 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           aria-label="Uploaded CSV notice"
           className="card-surface border-[#0F7A55]/40 bg-[#FFFFFF] p-4 sm:p-5"
         >
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
                 <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Uploaded CSV Dataset Active</span>
+                <span>Uploaded CSV Active: {unifiedAnalysis.session.session_name}</span>
               </div>
-              <p className="text-sm font-semibold text-[#0B1F3A] [overflow-wrap:anywhere]">
-                Active dashboard source: {unifiedAnalysis.session.session_name} ({unifiedAnalysis.session.analysis_period || 'CSV upload'})
-              </p>
-              <p className="text-sm text-[#42546D]">
-                The cards, transactions, bills, loans, and IOUs managed below belong to your{' '}
-                <strong className="text-[#0B1F3A]">Manual Household Ledger</strong> and remain completely separate from your uploaded CSV.
+              <p className="text-sm text-[#42546D] [overflow-wrap:anywhere]">
+                Dashboard metrics use this CSV ({unifiedAnalysis.session.analysis_period || 'uploaded'}). Entries below stay separate in your Manual Ledger.
               </p>
             </div>
 
@@ -582,7 +578,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               aria-expanded={csvPreviewOpen}
               className="btn-secondary inline-flex shrink-0 items-center justify-center gap-1.5 px-3 py-2 text-xs"
             >
-              <span>{csvPreviewOpen ? 'Hide CSV Snapshot' : 'View CSV Snapshot'}</span>
+              <span>{csvPreviewOpen ? 'Hide CSV totals' : 'View CSV totals'}</span>
               {csvPreviewOpen ? (
                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
@@ -664,7 +660,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F7A55]">
             {formatInr(ledgerSummary.sharedIncome)}
           </p>
-          <p className="mt-1 text-xs text-[#42546D]">Included in shared household totals</p>
+          <p className="mt-1 text-xs text-[#42546D]">Included in shared totals</p>
         </div>
 
         <div className="card-surface p-4">
@@ -674,8 +670,8 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           </p>
           <p className="mt-1 text-xs text-[#42546D]">
             {ledgerSummary.privateCount > 0
-              ? `${ledgerSummary.privateCount} private entry kept separate`
-              : 'Day-to-day household spending'}
+              ? `${ledgerSummary.privateCount} private kept separate`
+              : 'Everyday spending'}
           </p>
         </div>
 
@@ -765,14 +761,9 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           {section === 'transactions' && (
             <form onSubmit={handleSaveTransaction} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A]">
-                    {editingTxId ? 'Edit Transaction Entry' : 'Record Income or Expense'}
-                  </h3>
-                  <p className="text-xs text-[#42546D]">
-                    Saved to your Manual Household Ledger. Private items stay hidden from shared totals.
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-[#0B1F3A]">
+                  {editingTxId ? 'Edit entry' : 'New income or expense'}
+                </h3>
                 <button
                   type="button"
                   onClick={() => resetTxForm(false)}
@@ -949,12 +940,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           {section === 'bills' && (
             <form onSubmit={handleCreateBill} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A]">Add Recurring Bill or Utility</h3>
-                  <p className="text-xs text-[#42546D]">
-                    Include electricity, Wi-Fi, maintenance, gas, or school fee reminders.
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-[#0B1F3A]">New recurring bill</h3>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
@@ -1086,12 +1072,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           {section === 'loans' && (
             <form onSubmit={handleCreateLoan} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A]">Add Loan &amp; Monthly EMI</h3>
-                  <p className="text-xs text-[#42546D]">
-                    Active EMIs are counted automatically when calculating your monthly money left over.
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-[#0B1F3A]">New loan &amp; EMI</h3>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
@@ -1258,12 +1239,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           {section === 'ious' && (
             <form onSubmit={handleCreateIou} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A]">Record Family IOU</h3>
-                  <p className="text-xs text-[#42546D]">
-                    Keep an informal reminder of money lent to or borrowed from relatives or friends.
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-[#0B1F3A]">New family IOU</h3>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
@@ -1668,12 +1644,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {section === 'bills' && (
         <section aria-label="Household bills and reminders" className="card-surface p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A]">Household Bills &amp; Reminders</h3>
-              <p className="text-xs text-[#42546D]">
-                Mark bills paid once settled so your upcoming commitments stay up to date.
-              </p>
-            </div>
+            <h3 className="text-base font-bold text-[#0B1F3A]">Household Bills</h3>
             <span className="text-xs font-semibold text-[#42546D] tabular-nums">
               {ledgerSummary.unpaidBillsCount} unpaid · {formatInr(ledgerSummary.unpaidBillsTotal)}
             </span>
@@ -1751,12 +1722,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {section === 'loans' && (
         <section aria-label="Active and closed loans" className="card-surface p-5 sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A]">Active &amp; Closed Loans</h3>
-              <p className="text-xs text-[#42546D]">
-                Track monthly EMIs, remaining months, and outstanding principal across household loans.
-              </p>
-            </div>
+            <h3 className="text-base font-bold text-[#0B1F3A]">Loans &amp; EMIs</h3>
             <span className="text-xs font-semibold text-[#42546D] tabular-nums">
               Active EMIs: {formatInr(ledgerSummary.activeEmiTotal)}/mo
             </span>
@@ -1853,12 +1819,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {section === 'ious' && (
         <section aria-label="Family IOUs ledger" className="card-surface p-5 sm:p-6">
           <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A]">Family IOUs Ledger</h3>
-              <p className="text-xs text-[#42546D]">
-                Informal money lent to or borrowed from relatives and friends.
-              </p>
-            </div>
+            <h3 className="text-base font-bold text-[#0B1F3A]">Family IOUs</h3>
             <div className="flex flex-wrap gap-3 text-xs tabular-nums">
               <span className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-1.5 font-semibold text-[#0F7A55]">
                 Owed to us: {formatInr(ledgerSummary.openOwedToUs)}
