@@ -48,38 +48,35 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
   };
 
   return (
-    <div className="border-b border-[#DCE3EE] bg-[#FFFFFF]">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE3EE] bg-[#F7F9FC] px-2.5 py-1 font-semibold text-[#0B1F3A]">
+    <div className="border-b border-[#DCE3EE] bg-[#F7F9FC]/70">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#42546D]">
+          <span className="inline-flex max-w-full items-center gap-1.5 font-semibold text-[#0B1F3A]">
             {activeSession?.data_source === 'csv_upload' ? (
-              <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F7A55]" aria-hidden="true" />
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[#0F7A55]" aria-hidden="true" />
             ) : (
-              <Database className="h-3.5 w-3.5 text-[#0F7A55]" aria-hidden="true" />
+              <Database className="h-3.5 w-3.5 shrink-0 text-[#0F7A55]" aria-hidden="true" />
             )}
-            <span>Active Dataset: {activeSession?.session_name || 'Manual Household Ledger'}</span>
+            <span className="truncate">{activeSession?.session_name || 'Manual Household Ledger'}</span>
           </span>
 
-          <span className="rounded border border-[#DCE3EE] px-2 py-0.5 text-[11px] font-medium text-[#0B1F3A]">
-            Source: {activeSession?.data_source === 'csv_upload' ? 'CSV Upload' : 'Manual Entry'}
+          <span className="text-[#42546D]">
+            · {activeSession?.data_source === 'csv_upload' ? 'CSV Upload' : 'Manual Entry'}
+            {activeSession?.analysis_period ? ` · ${activeSession.analysis_period}` : ''}
           </span>
 
-          {activeSession?.analysis_period && (
-            <span className="rounded border border-[#DCE3EE] px-2 py-0.5 text-[11px] text-[#42546D]">
-              Period: {activeSession.analysis_period}
+          {activeSession?.data_quality_status && activeSession.data_quality_status !== 'clean' && (
+            <span className="rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-medium text-[#0B1F3A]">
+              {activeSession.data_quality_status}
             </span>
           )}
-
-          <span className="hidden rounded border border-[#DCE3EE] px-2 py-0.5 text-[11px] text-[#42546D] sm:inline-flex">
-            Quality: {activeSession?.data_quality_status || 'clean'}
-          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onOpenInputHub}
-            className="btn-primary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+            className="btn-primary inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 text-xs"
           >
             <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
             Add / Upload Data
@@ -92,7 +89,7 @@ export const AnalysisSessionBar: React.FC<AnalysisSessionBarProps> = ({
               setComparison(null);
             }}
             aria-expanded={manageOpen}
-            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+            className="btn-secondary inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 text-xs"
           >
             <span>Datasets ({sessions.length})</span>
             {manageOpen ? (

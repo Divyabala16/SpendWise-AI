@@ -409,7 +409,6 @@ export function App() {
   };
 
   const activeSession = unifiedAnalysis?.session || analysisSessions.find((s) => s.is_active) || null;
-  const currentTabMeta = MAIN_TAB_CONFIG.find((item) => item.tab === activeTab) || MAIN_TAB_CONFIG[0];
 
   if (needsAuth) {
     return (
@@ -483,141 +482,90 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F7F9FC] text-[#0B1F3A]">
-      {/* Desktop Left Sidebar */}
-      <aside
-        aria-label="Workspace sidebar"
-        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#DCE3EE] lg:bg-[#FFFFFF]"
-      >
-        <div className="space-y-6 p-5">
+    <div className="flex min-h-screen flex-col bg-[#F7F9FC] text-[#0B1F3A]">
+      {/* Unified Top Header + Horizontal Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-[#DCE3EE] bg-[#FFFFFF]">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+          {/* Brand Logo & Application Name */}
           <button
             type="button"
             onClick={() => setActiveTab('Home')}
-            className="flex min-h-[44px] w-full items-center gap-3 rounded-lg text-left"
+            className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-lg text-left"
+            aria-label="Go to SpendWise AI Home"
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55] text-sm font-bold text-[#FFFFFF]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55] text-xs font-bold text-[#FFFFFF]">
               SW
             </div>
             <div>
-              <span className="block text-base font-bold leading-tight text-[#0B1F3A]">SpendWise AI</span>
-              <span className="block text-xs text-[#42546D]">Household Finance</span>
+              <span className="block text-base font-bold leading-tight text-[#0B1F3A] sm:text-lg">SpendWise AI</span>
+              <span className="hidden text-xs leading-tight text-[#42546D] sm:block">Household Finance</span>
             </div>
           </button>
 
-          <nav aria-label="Main navigation" className="space-y-1.5">
-            {MAIN_TAB_CONFIG.map(({ tab, icon: Icon }) => {
-              const active = activeTab === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActiveTab(tab)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-sm font-semibold transition-colors ${
-                    active
-                      ? 'bg-[#0F7A55] text-[#FFFFFF]'
-                      : 'text-[#0B1F3A] hover:bg-[#F7F9FC]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{tab}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="border-t border-[#DCE3EE] p-4 text-xs text-[#42546D]">
-          <p className="font-semibold text-[#0B1F3A]">
-            {activeSession?.data_source === 'csv_upload' ? 'Uploaded CSV Active' : 'Manual Household Ledger'}
-          </p>
-          <p className="mt-0.5 truncate">{activeSession?.session_name || 'Manual Household Ledger'}</p>
-        </div>
-      </aside>
-
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Simple Top Header */}
-        <header className="sticky top-0 z-30 border-b border-[#DCE3EE] bg-[#FFFFFF]">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              {/* Mobile/Tablet Brand Mark */}
+          {/* Right Controls: User Profile Dropdown (with compact status inside menu) */}
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="relative" ref={profileMenuRef}>
               <button
                 type="button"
-                onClick={() => setActiveTab('Home')}
-                className="flex min-h-[44px] shrink-0 items-center gap-2 lg:hidden"
-                aria-label="Go to SpendWise AI Home"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Open profile menu"
               >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F7A55] text-xs font-bold text-[#FFFFFF]">
-                  SW
-                </div>
-                <span className="text-base font-bold text-[#0B1F3A] sm:hidden">SpendWise AI</span>
+                <User className="h-4 w-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />
+                <span className="max-w-[110px] truncate sm:max-w-[180px]">{profile?.display_name || 'Profile'}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#42546D]" aria-hidden="true" />
               </button>
 
-              {/* Current Section Title */}
-              <div className="hidden min-w-0 sm:block">
-                <h1 className="truncate text-lg font-bold leading-tight text-[#0B1F3A]">{currentTabMeta.tab}</h1>
-                <p className="truncate text-xs text-[#42546D]">{currentTabMeta.subtitle}</p>
-              </div>
-            </div>
-
-            {/* Right Controls: Profile Menu (Family Profile & Settings live here) */}
-            <div className="flex shrink-0 items-center gap-2">
-              <div className="relative" ref={profileMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setProfileMenuOpen((v) => !v)}
-                  className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
-                  aria-expanded={profileMenuOpen}
-                  aria-haspopup="menu"
-                  aria-label="Open profile menu"
-                >
-                  <User className="h-4 w-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />
-                  <span className="max-w-[88px] truncate sm:max-w-[160px]">{profile?.display_name || 'Profile'}</span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-[#42546D]" aria-hidden="true" />
-                </button>
-
-                {profileMenuOpen && (
-                  <div
-                    role="menu"
-                    className="card-surface absolute right-0 mt-2 w-56 p-1.5 shadow-lg"
+              {profileMenuOpen && (
+                <div role="menu" className="card-surface absolute right-0 mt-2 w-64 p-1.5 shadow-lg">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setProfileModal('family');
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        setProfileModal('family');
-                      }}
-                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
-                    >
-                      <Users className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-                      Family Profile
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        setProfileModal('settings');
-                      }}
-                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
-                    >
-                      <Settings className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-                      Settings &amp; Privacy
-                    </button>
-                  </div>
-                )}
-              </div>
+                    <Users className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
+                    Family Profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setProfileModal('settings');
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                  >
+                    <Settings className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
+                    Settings &amp; Privacy
+                  </button>
+
+                  {serviceStatus && (
+                    <div className="mt-1.5 border-t border-[#DCE3EE] px-3 py-2 text-[11px] leading-relaxed text-[#42546D]">
+                      {(serviceStatus.demo_mode || !serviceStatus.gemini_configured) && (
+                        <p>{serviceStatus.message}</p>
+                      )}
+                      <p className="mt-0.5">Market feeds: Not connected</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
+        </div>
 
-          {/* Tablet Compact Top Navigation Strip (640px - 1023px) */}
-          <nav
-            aria-label="Tablet navigation"
-            className="hidden border-t border-[#DCE3EE] bg-[#F7F9FC] px-4 py-1.5 sm:flex sm:gap-1.5 sm:overflow-x-auto lg:hidden"
-          >
-            {MAIN_TAB_CONFIG.map(({ tab, icon: Icon }) => {
+        {/* Horizontal Primary Navigation (Tablet & Desktop >= 640px) */}
+        <nav
+          aria-label="Main navigation"
+          className="no-scrollbar hidden border-t border-[#DCE3EE] bg-[#FFFFFF] sm:block"
+        >
+          <div className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8">
+            {MAIN_TAB_CONFIG.map(({ tab }) => {
               const active = activeTab === tab;
               return (
                 <button
@@ -625,33 +573,23 @@ export function App() {
                   type="button"
                   onClick={() => setActiveTab(tab)}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm transition-colors ${
                     active
-                      ? 'bg-[#0F7A55] text-[#FFFFFF]'
-                      : 'bg-[#FFFFFF] text-[#0B1F3A] border border-[#DCE3EE] hover:bg-[#F7F9FC]'
+                      ? 'border-[#0F7A55] bg-[#0F7A55]/[0.04] font-semibold text-[#0F7A55]'
+                      : 'border-transparent font-medium text-[#42546D] hover:bg-[#F7F9FC] hover:text-[#0B1F3A]'
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span>{tab}</span>
+                  {tab}
                 </button>
               );
             })}
-          </nav>
-        </header>
-
-        {/* Status Banner (Demo Mode / Unconfigured External Services) */}
-        {serviceStatus && (serviceStatus.demo_mode || !serviceStatus.gemini_configured) && (
-          <div className="border-b border-[#DCE3EE] bg-[#FFFFFF]">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-[#42546D] sm:px-6 lg:px-8">
-              <span>
-                <strong className="text-[#0B1F3A]">Status:</strong> {serviceStatus.message}
-              </span>
-              <span>Market feeds: Not connected</span>
-            </div>
           </div>
-        )}
+        </nav>
+      </header>
 
-        {/* Active Dataset / Session & Input Selector Bar */}
+      {/* Main Content Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Compact Active Dataset Bar */}
         {household && (
           <AnalysisSessionBar
             sessions={analysisSessions}
