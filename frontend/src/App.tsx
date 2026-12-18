@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bot, ChevronDown, Menu, Settings, User, Users } from 'lucide-react';
+import { AnalysisSessionBar } from './components/AnalysisSessionBar';
 import { ChatDrawer } from './components/ChatDrawer';
+import { CsvUploadModal } from './components/CsvUploadModal';
 import { GoalsTab } from './components/GoalsTab';
 import { HomeTab } from './components/HomeTab';
 import { InsightsTab } from './components/InsightsTab';
@@ -17,6 +19,7 @@ import {
   supabase,
 } from './lib/supabase';
 import type {
+  AnalysisSessionSummary,
   Bill,
   Goal,
   Household,
@@ -27,6 +30,7 @@ import type {
   Profile,
   ServiceStatus,
   Transaction,
+  UnifiedAnalysisResponse,
 } from './types/finance';
 
 const MAIN_TABS: MainTab[] = ['Home', 'Money', 'Goals', 'Save & Benefits', 'Investments', 'Insights'];
@@ -47,6 +51,10 @@ export function App() {
   const [loans, setLoans] = useState<Loan[]>([]);
   const [ious, setIous] = useState<Iou[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [analysisSessions, setAnalysisSessions] = useState<AnalysisSessionSummary[]>([]);
+  const [unifiedAnalysis, setUnifiedAnalysis] = useState<UnifiedAnalysisResponse | null>(null);
+  const [inputHubOpen, setInputHubOpen] = useState(false);
+  const [inputHubMode, setInputHubMode] = useState<'choose' | 'upload'>('choose');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +75,9 @@ export function App() {
     setLoans([]);
     setIous([]);
     setGoals([]);
+    setAnalysisSessions([]);
+    setUnifiedAnalysis(null);
+    setInputHubOpen(false);
     setProfileModal(null);
     setChatOpen(false);
   }, []);
@@ -89,13 +100,15 @@ export function App() {
     }
     setHousehold(activeHousehold);
 
-    const [sumRes, txRes, billRes, loanRes, iouRes, goalRes] = await Promise.all([
+    const [sumRes, txRes, billRes, loanRes, iouRes, goalRes, sessionsRes, unifiedRes] = await Promise.all([
       api.getSummary(activeHousehold.id),
       api.listTransactions(activeHousehold.id),
       api.listBills(activeHousehold.id),
       api.listLoans(activeHousehold.id),
       api.listIous(activeHousehold.id),
       api.listGoals(activeHousehold.id),
+      api.listAnalysisSessions(activeHousehold.id),
+      api.getUnifiedAnalysis(activeHousehold.id, 'active', false),
     ]);
     setSummary(sumRes);
     setTransactions(txRes);
@@ -103,6 +116,8 @@ export function App() {
     setLoans(loanRes);
     setIous(iouRes);
     setGoals(goalRes);
+    setAnalysisSessions(sessionsRes);
+    setUnifiedAnalysis(unifiedRes);
 
     if (import.meta.env.DEV) {
       api
@@ -287,6 +302,33 @@ export function App() {
     await refreshActive();
   };
 
+  const openInputHub = (mode: 'choose' | 'upload' = 'choose') => {
+    setInputHubMode(mode);
+    setInputHubOpen(true);
+  };
+
+  const handleActivateSession = async (sessionId: string) => {
+    if (!household) return;
+    setUnifiedAnalysis(null);
+    await api.activateAnalysisSession(household.id, sessionId);
+    await loadHouseholdWorkspace(household.id);
+  };
+
+  const handleDeleteSession = async (sessionId: string) => {
+    if (!household) return;
+    await api.deleteAnalysisSession(household.id, sessionId);
+    await loadHouseholdWorkspace(household.id);
+  };
+
+  const handleRunForecast = async (horizonMonths: number) => {
+    if (!household) return;
+    const activeSid = unifiedAnalysis?.session.session_id || 'active';
+    const fcRes = await api.runSessionForecast(household.id, activeSid, horizonMonths);
+    setUnifiedAnalysis(fcRes);
+  };
+
+  const activeSession = unifiedAnalysis?.session || analysisSessions.find((s) => s.is_active) || null;
+
   if (needsAuth) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F9FC] p-4">
@@ -463,6 +505,18 @@ export function App() {
         </div>
       )}
 
+      {/* Active Dataset / Session & Input Selector Bar */}
+      {household && (
+        <AnalysisSessionBar
+          sessions={analysisSessions}
+          activeSession={activeSession}
+          onActivateSession={handleActivateSession}
+          onDeleteSession={handleDeleteSession}
+          onCompareSessions={(ids) => api.compareAnalysisSessions(household.id, ids)}
+          onOpenInputHub={() => openInputHub('choose')}
+        />
+      )}
+
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {error && (
@@ -479,10 +533,12 @@ export function App() {
               {activeTab === 'Home' && (
                 <HomeTab
                   summary={summary}
+                  unifiedAnalysis={unifiedAnalysis}
                   recentTransactions={transactions}
                   onDeleteTransaction={handleDeleteTransactionOnHome}
                   onNavigate={setActiveTab}
                   onOpenChat={() => setChatOpen(true)}
+                  onOpenInputHub={openInputHub}
                 />
               )}
               {activeTab === 'Money' && (
@@ -501,14 +557,23 @@ export function App() {
                   householdId={household.id}
                   goals={goals}
                   members={household.members}
-                  availableMonthlyBalance={summary?.cashflow.available_balance || 0}
+                  availableMonthlyBalance={
+                    unifiedAnalysis?.summary_compatible.cashflow.available_balance || summary?.cashflow.available_balance || 0
+                  }
                   onRefresh={refreshActive}
                 />
               )}
               {activeTab === 'Save & Benefits' && <SaveBenefitsTab householdId={household.id} />}
               {activeTab === 'Investments' && <InvestmentsTab householdId={household.id} />}
               {activeTab === 'Insights' && (
-                <InsightsTab householdId={household.id} summary={summary} goals={goals} loans={loans} />
+                <InsightsTab
+                  householdId={household.id}
+                  summary={summary}
+                  unifiedAnalysis={unifiedAnalysis}
+                  goals={goals}
+                  loans={loans}
+                  onRunForecast={handleRunForecast}
+                />
               )}
             </>
           )
@@ -519,8 +584,23 @@ export function App() {
         open={chatOpen}
         onClose={() => setChatOpen(false)}
         householdId={household?.id || null}
+        activeSession={activeSession}
         geminiConfigured={Boolean(serviceStatus?.gemini_configured)}
       />
+
+      {household && (
+        <CsvUploadModal
+          open={inputHubOpen}
+          initialMode={inputHubMode}
+          householdId={household.id}
+          onClose={() => setInputHubOpen(false)}
+          onChooseManual={(tab) => setActiveTab(tab)}
+          onApprovedAnalysis={async (unified) => {
+            setUnifiedAnalysis(unified);
+            await loadHouseholdWorkspace(household.id);
+          }}
+        />
+      )}
 
       {profileModal && (
         <ProfileSettingsModal

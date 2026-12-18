@@ -1,5 +1,7 @@
 """SpendWise AI FastAPI application entrypoint."""
 
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,7 +9,9 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.config import get_settings
-from app.routers import ai_models, auth, chat, goals, households, insights, money
+from app.routers import ai_models, analysis_sessions, auth, chat, goals, households, insights, money
+
+logger = logging.getLogger(__name__)
 
 settings = get_settings()
 
@@ -55,6 +59,19 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
     )
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Ensure unhandled exceptions return clean JSON through CORSMiddleware instead of opaque network errors."""
+    logger.exception("Unhandled server exception on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "An unexpected server error occurred while processing your request. Please retry.",
+        },
+    )
+
+
 @app.get("/", tags=["Health"])
 def root_info() -> dict:
     return {
@@ -89,3 +106,4 @@ app.include_router(goals.router, prefix=API_PREFIX)
 app.include_router(insights.router, prefix=API_PREFIX)
 app.include_router(chat.router, prefix=API_PREFIX)
 app.include_router(ai_models.router, prefix=API_PREFIX)
+app.include_router(analysis_sessions.router, prefix=API_PREFIX)

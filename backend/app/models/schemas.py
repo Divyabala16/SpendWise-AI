@@ -527,11 +527,13 @@ class InvestmentFilterParams(BaseModel):
 
 class ChatMessageRequest(BaseModel):
     session_id: Optional[str] = None
+    analysis_session_id: Optional[str] = None
     message: str = Field(..., min_length=1, max_length=2000)
 
 
 class ChatMessageResponse(BaseModel):
     session_id: str
+    analysis_session_id: Optional[str] = None
     user_message_id: str
     assistant_message_id: str
     reply: str
@@ -540,3 +542,159 @@ class ChatMessageResponse(BaseModel):
     gemini_active: bool = False
     model_used: Optional[str] = None
     safety_notices: List[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Unified Analysis Sessions, CSV Upload, Preprocessing & Financial Stability
+# ---------------------------------------------------------------------------
+
+DataSourceType = Literal["manual", "csv_upload"]
+AnalysisType = Literal["comprehensive", "cashflow_and_stability", "forecasting"]
+SessionProcessingStatus = Literal[
+    "active_manual",
+    "uploaded_pending_mapping",
+    "preprocessed_pending_review",
+    "approved_and_analyzed",
+    "insufficient_data",
+    "error",
+]
+
+
+class ColumnMappingSuggestion(BaseModel):
+    csv_column: str
+    suggested_target: Optional[str] = None
+    confidence: Literal["exact", "alias", "ambiguous", "unmapped"] = "unmapped"
+    candidate_targets: List[str] = Field(default_factory=list)
+
+
+class CsvUploadResponse(BaseModel):
+    session_id: str
+    household_id: str
+    filename: str
+    file_size_bytes: int
+    sha256: str
+    row_count: int
+    detected_columns: List[str]
+    preview_rows: List[Dict[str, str]]
+    mapping_suggestions: List[ColumnMappingSuggestion]
+    ambiguous_columns: List[str] = Field(default_factory=list)
+    required_fields_by_analysis_type: Dict[str, List[str]] = Field(default_factory=dict)
+    analysis_type: AnalysisType = "comprehensive"
+    is_spendwise_25_col_format: bool = False
+
+
+class CsvPreprocessRequest(BaseModel):
+    column_mapping: Dict[str, Optional[str]] = Field(default_factory=dict)
+    analysis_type: AnalysisType = "comprehensive"
+    assume_shared_if_unmapped: bool = True
+
+
+class PreprocessingReviewResponse(BaseModel):
+    session_id: str
+    household_id: str
+    session_name: str
+    analysis_type: AnalysisType
+    processing_status: SessionProcessingStatus
+    source_metadata: Dict[str, Any]
+    row_reconciliation: Dict[str, Any]
+    missing_values_by_column: Dict[str, int]
+    validation_errors: Dict[str, int]
+    validation_warnings: Dict[str, int]
+    quarantine_reasons: Dict[str, int]
+    available_financial_fields: List[str]
+    supported_analysis_types: List[AnalysisType]
+    can_proceed: bool
+    proceed_blockers: List[str] = Field(default_factory=list)
+    forecasting_supported: bool
+    forecasting_reason: str
+    quality_notices: List[str] = Field(default_factory=list)
+    preview_cleaned_rows: List[Dict[str, Any]] = Field(default_factory=list)
+    preview_quarantined_rows: List[Dict[str, Any]] = Field(default_factory=list)
+    preprocessing_report: Dict[str, Any] = Field(default_factory=dict)
+
+
+class FinancialStabilityIndicator(BaseModel):
+    key: str
+    label: str
+    numeric_value: Optional[float] = None
+    value_display: str
+    weight: float
+    weighted_points: Optional[float] = None
+    max_points: float
+    status: Literal["healthy", "caution", "needs_attention", "insufficient_data"]
+    formula: str
+    caveat: str
+
+
+class FinancialStabilityAssessment(BaseModel):
+    overall_score: Optional[float] = None
+    max_possible_score: float = 100.0
+    available_weight_coverage_pct: float = 0.0
+    status: Literal["strong", "moderate", "needs_attention", "insufficient_data"]
+    scoring_rule: str
+    indicators: List[FinancialStabilityIndicator] = Field(default_factory=list)
+    positive_indicators: List[str] = Field(default_factory=list)
+    risks: List[str] = Field(default_factory=list)
+    observations: List[str] = Field(default_factory=list)
+    disclaimer: str = (
+        "Calculated deterministically from available verified indicators only; missing metrics are never fabricated, "
+        "and this score is an educational rule-based summary rather than a guarantee of financial wellbeing."
+    )
+
+
+class AnalysisSessionSummary(BaseModel):
+    session_id: str
+    household_id: str
+    owner_user_id: str
+    data_source: DataSourceType
+    session_name: str
+    analysis_type: AnalysisType
+    processing_status: SessionProcessingStatus
+    is_active: bool
+    analysis_period: Optional[str] = None
+    data_quality_status: str = "clean"
+    overlapping_period_warning: Optional[str] = None
+    last_analyzed_at: Optional[str] = None
+    created_at: Optional[str] = None
+    row_count: Optional[int] = None
+    forecasting_supported: Optional[bool] = None
+
+
+class UnifiedAnalysisResponse(BaseModel):
+    session: AnalysisSessionSummary
+    income_analysis: Dict[str, Any]
+    expense_analysis: Dict[str, Any]
+    savings_analysis: Dict[str, Any]
+    loan_analysis: Dict[str, Any]
+    bills_analysis: Dict[str, Any]
+    iou_analysis: Dict[str, Any]
+    goal_analysis: Dict[str, Any]
+    household_analysis: Dict[str, Any]
+    monthly_trends: List[Dict[str, Any]]
+    category_spending: List[Dict[str, Any]]
+    stability_assessment: FinancialStabilityAssessment
+    forecast_readiness: Dict[str, Any]
+    forecast: Optional[Dict[str, Any]] = None
+    summary_compatible: HouseholdSummaryResponse
+    calculation_warnings: List[str] = Field(default_factory=list)
+    value_provenance_note: str
+
+
+class AnalysisSessionComparisonItem(BaseModel):
+    session_id: str
+    session_name: str
+    data_source: DataSourceType
+    analysis_period: Optional[str] = None
+    monthly_income: Optional[float] = None
+    monthly_expenses: Optional[float] = None
+    monthly_commitments: Optional[float] = None
+    monthly_surplus: Optional[float] = None
+    stability_score: Optional[float] = None
+    stability_status: str
+    forecasting_supported: bool
+
+
+class AnalysisSessionComparisonResponse(BaseModel):
+    household_id: str
+    compared_sessions: List[AnalysisSessionComparisonItem]
+    note: str = "Comparison aligns distinct sessions side-by-side without merging or double-counting records."

@@ -13,21 +13,34 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Download } from 'lucide-react';
+import { Download, TrendingUp } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatInr } from '../lib/format';
-import type { Goal, HouseholdSummary, Loan, ProjectionResponse } from '../types/finance';
+import type { Goal, HouseholdSummary, Loan, ProjectionResponse, UnifiedAnalysisResponse } from '../types/finance';
+import { StabilityCard } from './StabilityCard';
 
 interface InsightsTabProps {
   householdId: string;
   summary: HouseholdSummary | null;
+  unifiedAnalysis: UnifiedAnalysisResponse | null;
   goals: Goal[];
   loans: Loan[];
+  onRunForecast: (horizonMonths: number) => Promise<void>;
 }
 
 const CHART_COLORS = ['#0F7A55', '#0B1F3A', '#3B6E8C', '#5C7B6F', '#7C8FA6', '#9BB0C9'];
 
-export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, goals, loans }) => {
+export const InsightsTab: React.FC<InsightsTabProps> = ({
+  householdId,
+  summary,
+  unifiedAnalysis,
+  goals,
+  loans,
+  onRunForecast,
+}) => {
+  const [forecastBusy, setForecastBusy] = useState(false);
+  const [forecastHorizon, setForecastHorizon] = useState(12);
+  const [forecastErr, setForecastErr] = useState<string | null>(null);
   const [initialSavings, setInitialSavings] = useState('250000');
   const [monthlyContribution, setMonthlyContribution] = useState('20000');
   const [stepUpPct, setStepUpPct] = useState('5');
@@ -48,19 +61,33 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
     setProjection(res);
   };
 
+  const activeSummary = unifiedAnalysis?.summary_compatible || summary;
+
   useEffect(() => {
-    if (summary) {
-      const savedTotal = summary.goals_overview.total_saved || 0;
-      const surplus = Math.max(5000, summary.cashflow.available_balance || 0);
+    if (activeSummary) {
+      const savedTotal = activeSummary.goals_overview.total_saved || 0;
+      const surplus = Math.max(5000, activeSummary.cashflow.available_balance || 0);
       setInitialSavings(String(Math.round(savedTotal)));
       setMonthlyContribution(String(Math.round(surplus)));
     }
-  }, [summary?.household_id]);
+  }, [activeSummary?.household_id, unifiedAnalysis?.session.session_id]);
 
   useEffect(() => {
     runProjection();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [householdId]);
+
+  const handleRunForecast = async () => {
+    setForecastBusy(true);
+    setForecastErr(null);
+    try {
+      await onRunForecast(forecastHorizon);
+    } catch (err) {
+      setForecastErr(err instanceof Error ? err.message : 'Unable to run Chronos-Bolt forecast.');
+    } finally {
+      setForecastBusy(false);
+    }
+  };
 
   const handleDownloadReport = async () => {
     setDownloading(true);
@@ -80,21 +107,37 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
     }
   };
 
-  if (!summary) {
+  if (!activeSummary) {
     return <div className="card-surface p-6 text-sm text-[#0B1F3A]">Loading overall household analysis...</div>;
   }
 
-  const totalDebtOutstanding = loans
-    .filter((l) => l.status === 'active')
-    .reduce((acc, l) => acc + l.outstanding_principal, 0);
+  const totalDebtOutstanding =
+    unifiedAnalysis?.session.data_source === 'csv_upload'
+      ? Number(unifiedAnalysis.loan_analysis.total_outstanding_principal || 0)
+      : loans.filter((l) => l.status === 'active').reduce((acc, l) => acc + l.outstanding_principal, 0);
+
+  const forecastData = unifiedAnalysis?.forecast;
+  const forecastChartSeries =
+    forecastData?.income_forecast?.forecast.map((pt, idx) => ({
+      month: pt.month,
+      income_median: pt.median,
+      expenses_median: forecastData.expense_forecast?.forecast[idx]?.median ?? 0,
+      cashflow_median: forecastData.cashflow_forecast?.forecast[idx]?.median ?? 0,
+      cashflow_p10: forecastData.cashflow_forecast?.forecast[idx]?.lower_p10 ?? 0,
+      cashflow_p90: forecastData.cashflow_forecast?.forecast[idx]?.upper_p90 ?? 0,
+    })) || [];
 
   return (
     <div className="space-y-6">
       {/* Overall Analysis Header & Download Report */}
       <div className="card-surface flex flex-col justify-between gap-4 p-5 md:flex-row md:items-center">
         <div>
-          <h2 className="text-lg font-bold text-[#0B1F3A]">Overall Household Analysis</h2>
-          <p className="mt-1 text-xs text-[#0B1F3A]/75">{summary.value_labels_note}</p>
+          <h2 className="text-lg font-bold text-[#0B1F3A]">
+            Overall Analysis — {unifiedAnalysis?.session.session_name || activeSummary.household_name}
+          </h2>
+          <p className="mt-1 text-xs text-[#0B1F3A]/75">
+            {unifiedAnalysis?.value_provenance_note || activeSummary.value_labels_note}
+          </p>
         </div>
         <button
           type="button"
@@ -106,6 +149,76 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
           {downloading ? 'Preparing Report...' : 'Download Household Report'}
         </button>
       </div>
+
+      {unifiedAnalysis && <StabilityCard assessment={unifiedAnalysis.stability_assessment} />}
+
+      {/* Chronos-Bolt Statistical Forecast Section */}
+      {unifiedAnalysis && (
+        <div className="card-surface p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-[#0F7A55]" />
+                <h3 className="text-base font-bold text-[#0B1F3A]">Chronos-Bolt Financial Forecast (Statistical)</h3>
+              </div>
+              <p className="mt-0.5 text-xs text-[#0B1F3A]/75">
+                {unifiedAnalysis.forecast_readiness.reason} Statistically predicts up to 24 months (years 3–5 use assumption scenarios).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                className="input-field w-32 py-1.5 text-xs"
+                value={forecastHorizon}
+                onChange={(e) => setForecastHorizon(Number(e.target.value))}
+                disabled={!unifiedAnalysis.forecast_readiness.supported || forecastBusy}
+              >
+                <option value={3}>3 Months</option>
+                <option value={6}>6 Months</option>
+                <option value={12}>12 Months</option>
+                <option value={24}>24 Months</option>
+              </select>
+              <button
+                type="button"
+                disabled={!unifiedAnalysis.forecast_readiness.supported || forecastBusy}
+                onClick={handleRunForecast}
+                className="btn-primary px-4 py-1.5 text-xs"
+              >
+                {forecastBusy ? 'Running Chronos-Bolt...' : 'Generate Forecast'}
+              </button>
+            </div>
+          </div>
+
+          {forecastErr && (
+            <div className="rounded border border-[#B91C1C] p-3 text-xs text-[#B91C1C]">{forecastErr}</div>
+          )}
+
+          {forecastData && forecastData.status === 'ok' && forecastChartSeries.length > 0 && (
+            <div className="space-y-3">
+              <p className="text-xs font-medium text-[#0B1F3A]">{forecastData.trend_summary}</p>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={forecastChartSeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" />
+                    <XAxis dataKey="month" stroke="#0B1F3A" fontSize={12} />
+                    <YAxis stroke="#0B1F3A" fontSize={12} />
+                    <Tooltip formatter={(val: number) => formatInr(val)} />
+                    <Line type="monotone" dataKey="income_median" name="Forecast Income (p50)" stroke="#0F7A55" strokeWidth={2.5} />
+                    <Line type="monotone" dataKey="expenses_median" name="Forecast Expenses (p50)" stroke="#0B1F3A" strokeWidth={2} />
+                    <Line type="monotone" dataKey="cashflow_median" name="Net Cash Flow (p50)" stroke="#3B6E8C" strokeWidth={2} strokeDasharray="4 4" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="text-[11px] text-[#0B1F3A]/65">{forecastData.disclaimer}</p>
+            </div>
+          )}
+
+          {forecastData && forecastData.status !== 'ok' && (
+            <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs text-[#0B1F3A]">
+              <strong>{forecastData.status}:</strong> {forecastData.trend_summary}
+            </div>
+          )}
+        </div>
+      )}
 
       {downloadError && (
         <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] px-4 py-3 text-sm text-[#B91C1C]">
@@ -121,10 +234,10 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
             <span className="rounded border border-[#DCE3EE] px-1.5 py-0.5 text-[10px]">Calculated</span>
           </div>
           <p className="text-xl font-bold text-[#0F7A55]">
-            {formatInr(summary.cashflow.available_balance * 12)} / yr
+            {formatInr(activeSummary.cashflow.available_balance * 12)} / yr
           </p>
           <p className="text-xs text-[#0B1F3A]/70">
-            Estimated yearly net surplus (12 × current monthly surplus of {formatInr(summary.cashflow.available_balance)}).
+            Estimated yearly net surplus (12 × current monthly surplus of {formatInr(activeSummary.cashflow.available_balance)}).
           </p>
         </div>
 
@@ -135,8 +248,10 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
           </div>
           <p className="text-xl font-bold text-[#0B1F3A]">{formatInr(totalDebtOutstanding)}</p>
           <p className="text-xs text-[#0B1F3A]/70">
-            Monthly EMIs: {formatInr(summary.cashflow.monthly_loan_emis)} across{' '}
-            {loans.filter((l) => l.status === 'active').length} active loan(s).
+            Monthly EMIs: {formatInr(activeSummary.cashflow.monthly_loan_emis)}
+            {unifiedAnalysis?.session.data_source !== 'csv_upload'
+              ? ` across ${loans.filter((l) => l.status === 'active').length} active loan(s).`
+              : ' (approved CSV portfolio).'}
           </p>
         </div>
 
@@ -145,10 +260,13 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
             <span className="font-semibold text-[#0B1F3A]/60">Goal Progress Total</span>
             <span className="rounded border border-[#DCE3EE] px-1.5 py-0.5 text-[10px]">Calculated</span>
           </div>
-          <p className="text-xl font-bold text-[#0F7A55]">{summary.goals_overview.overall_progress_percent}%</p>
+          <p className="text-xl font-bold text-[#0F7A55]">{activeSummary.goals_overview.overall_progress_percent}%</p>
           <p className="text-xs text-[#0B1F3A]/70">
-            {formatInr(summary.goals_overview.total_saved)} saved toward {formatInr(summary.goals_overview.total_target)} across{' '}
-            {goals.length} goal(s).
+            {formatInr(activeSummary.goals_overview.total_saved)} saved toward {formatInr(activeSummary.goals_overview.total_target)} across{' '}
+            {unifiedAnalysis?.session.data_source === 'csv_upload'
+              ? activeSummary.goals_overview.total_goals
+              : goals.length}{' '}
+            goal(s).
           </p>
         </div>
       </div>
@@ -157,7 +275,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
       <div className="card-surface p-5">
         <h3 className="mb-3 text-base font-bold text-[#0B1F3A]">Financial Resilience Indicators (Calculated)</h3>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {summary.resilience_indicators.map((ind) => (
+          {activeSummary.resilience_indicators.map((ind) => (
             <div key={ind.name} className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-4 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">{ind.name}</h4>
@@ -193,7 +311,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={summary.monthly_series}>
+              <BarChart data={activeSummary.monthly_series}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" />
                 <XAxis dataKey="month" stroke="#0B1F3A" fontSize={12} />
                 <YAxis stroke="#0B1F3A" fontSize={12} />
@@ -211,7 +329,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
             <h3 className="text-base font-semibold text-[#0B1F3A]">Spending by Category (Donut)</h3>
             <span className="text-xs text-[#0B1F3A]/60">User-provided</span>
           </div>
-          {summary.category_spending.length === 0 ? (
+          {activeSummary.category_spending.length === 0 ? (
             <div className="flex h-64 items-center justify-center text-sm text-[#0B1F3A]/60">
               No category expenses recorded yet.
             </div>
@@ -220,14 +338,14 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({ householdId, summary, 
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={summary.category_spending}
+                    data={activeSummary.category_spending}
                     dataKey="amount"
                     nameKey="category"
                     innerRadius={55}
                     outerRadius={90}
                     paddingAngle={2}
                   >
-                    {summary.category_spending.map((entry, idx) => (
+                    {activeSummary.category_spending.map((entry, idx) => (
                       <Cell key={entry.category} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                     ))}
                   </Pie>

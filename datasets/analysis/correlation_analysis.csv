@@ -1,0 +1,23 @@
+level,feature_x,feature_y,subset_label,n_paired_available,pearson_r,spearman_rho,interpretation_note
+member,monthly_income_inr,monthly_expenses_inr,all_available,5272,0.6824,0.6801,Strong positive association largely reflecting earner vs zero-income dependent contrast; non-causal.
+member,monthly_income_inr,monthly_expenses_inr,income_gt_0,2779,0.5099,0.5257,Moderate positive association among active earners; confounding by household size/age_group.
+member,monthly_income_inr,savings_balance_inr,all_available,5249,0.3489,0.3466,Weak-to-moderate positive correlation diluted to ~0.10 once non-earners are excluded (Simpson's effect).
+member,monthly_income_inr,savings_balance_inr,income_gt_0,2759,0.0988,0.0961,Very weak linear correlation among earners; cumulative savings reflect tenure/stock effects beyond current month income.
+member,essential_expenses_inr,discretionary_expenses_inr,all_available,5292,0.8496,0.8957,Strong co-movement because both scale with overall member spending capacity.
+member,monthly_emi_inr,monthly_income_inr,all_available,5268,0.3573,0.394,"Inflated by 4,549 zero-EMI non-borrowers; weak within active borrowers."
+member,monthly_emi_inr,monthly_income_inr,has_loan_and_income_gt_0,769,0.2002,0.1613,Weak positive correlation among active borrowers with positive income.
+member,loan_outstanding_inr,monthly_emi_inr,all_available,5278,0.7454,0.9871,"Artifact of zero-inflation (Spearman=0.99 from 4,549 zero pairs); vanishes within actual loan holders."
+member,loan_outstanding_inr,monthly_emi_inr,has_loan_true,729,-0.0343,-0.0142,Near-zero correlation among active borrowers due to heterogeneous loan types/tenures and amortizing balances vs level EMIs.
+member,savings_balance_inr,essential_expenses_inr,all_available,5256,0.2929,0.3245,Modest positive association between accumulated reserves and recurring essential spend.
+member,goal_target_inr,goal_current_inr,all_available,5298,0.899,0.989,"Inflated by 3,789 no-goal zero pairs; genuine positive link persists among active goal holders."
+member,goal_target_inr,goal_current_inr,has_goal_true,1509,0.6924,0.6974,Strong positive correlation among goal holders: larger targets correlate with higher accumulated progress.
+member,recurring_bills_inr,monthly_income_inr,all_available,5252,0.6158,0.6354,Positive association partially driven by zero-income dependents having smaller bills.
+member,recurring_bills_inr,monthly_income_inr,income_gt_0,2772,0.4364,0.4738,Moderate positive correlation among earners.
+household_complete,monthly_income_inr_complete,monthly_expenses_inr_complete,complete_household_months,1682,0.9061,0.9283,Household-complete shared totals
+household_complete,monthly_income_inr_complete,savings_balance_inr_complete,complete_household_months,1666,0.1968,0.1805,Household-complete shared totals
+household_complete,essential_expenses_inr_complete,discretionary_expenses_inr_complete,complete_household_months,1700,0.911,0.9384,Household-complete shared totals
+household_complete,monthly_emi_inr_complete,monthly_income_inr_complete,complete_household_months,1674,0.2912,0.2694,Household-complete shared totals
+household_complete,loan_outstanding_inr_complete,monthly_emi_inr_complete,complete_household_months,1682,0.6775,0.9376,Household-complete shared totals (includes zero-loan HHs)
+household_complete,savings_balance_inr_complete,essential_expenses_inr_complete,complete_household_months,1673,0.1433,0.1473,Household-complete shared totals
+household_complete,goal_target_inr_complete,goal_current_inr_complete,complete_household_months,1711,0.8915,0.9463,Household-complete shared totals (includes no-goal HHs)
+household_complete,recurring_bills_inr_complete,monthly_income_inr_complete,complete_household_months,1663,0.7961,0.8435,Household-complete shared totals

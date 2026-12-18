@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app.config import Settings, get_settings
 from app.main import app
 from app.models.schemas import UserContext
-from app.routers import ai_models, auth, chat, goals, households, insights, money
+from app.routers import ai_models, analysis_sessions, auth, chat, goals, households, insights, money
 from app.services.auth import get_current_user
 from app.services.repository import DEMO_HOUSEHOLD_ID, DEMO_USER_ID, SpendWiseRepository, get_repository
 
@@ -34,6 +34,7 @@ def test_all_routers_registered_once_under_api_v1() -> None:
         insights.router,
         chat.router,
         ai_models.router,
+        analysis_sessions.router,
     ]
     assert len(included) == len(expected_routers)
     included_originals = [r.original_router for r in included]
@@ -53,6 +54,8 @@ def test_all_routers_registered_once_under_api_v1() -> None:
     assert "/api/v1/ai-models/status" in paths
     assert "/api/v1/ai-models/forecast" in paths
     assert "/api/v1/ai-models/sentiment" in paths
+    assert "/api/v1/households/{household_id}/csv/upload" in paths
+    assert "/api/v1/households/{household_id}/analysis-sessions" in paths
     assert "/api/v1/ai-models/financial-analysis" in paths
 
 

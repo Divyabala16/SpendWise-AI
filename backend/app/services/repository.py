@@ -10,6 +10,10 @@ Supports:
 from __future__ import annotations
 
 import copy
+import json
+from pathlib import Path
+import shutil
+import tempfile
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -419,6 +423,7 @@ def _build_demo_seed_state() -> Dict[str, Any]:
         ],
         "chat_sessions": [],
         "chat_messages": [],
+        "analysis_sessions": [],
     }
 
 
@@ -433,10 +438,14 @@ class SpendWiseRepository:
             else use_memory
         )
         self._store: Dict[str, Any] = _build_demo_seed_state() if self.use_memory else {}
+        # Store runtime uploaded/preprocessed session files outside backend/ source tree so `uvicorn --reload` never aborts active requests on upload
+        self._runtime_session_dir = Path(tempfile.gettempdir()) / "spendwise_ai_runtime_sessions"
+        self._local_analysis_sessions: Dict[str, Dict[str, Any]] = {}
 
     def reset_demo_state(self) -> None:
         if self.use_memory:
             self._store = _build_demo_seed_state()
+        self._local_analysis_sessions.clear()
 
     # ------------------------------------------------------------------
     # Supabase PostgREST Helpers
@@ -715,9 +724,231 @@ class SpendWiseRepository:
         if self.use_memory:
             for tbl in tables:
                 self._store[tbl] = [r for r in self._store[tbl] if r["household_id"] != household_id]
-            return
-        for tbl in tables:
-            self._sb_request("DELETE", tbl, params={"household_id": f"eq.{household_id}"})
+            self._store["analysis_sessions"] = [
+                r for r in self._store.get("analysis_sessions", []) if r["household_id"] != household_id
+            ]
+        else:
+            for tbl in tables:
+                self._sb_request("DELETE", tbl, params={"household_id": f"eq.{household_id}"})
+            self._try_sb_delete_all_analysis_sessions(household_id)
+
+        # Remove private uploaded session artifacts for this household
+        hh_dir = (self._runtime_session_dir / self._safe_segment(household_id)).resolve()
+        if hh_dir.is_relative_to(self._runtime_session_dir.resolve()) and hh_dir.exists():
+            shutil.rmtree(hh_dir, ignore_errors=True)
+
+    # ------------------------------------------------------------------
+    # Analysis Sessions & Private Storage Helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _safe_segment(raw: str) -> str:
+        cleaned = "".join(ch for ch in raw if ch.isalnum() or ch in ("-", "_"))
+        if not cleaned:
+            raise HTTPException(status_code=400, detail={"code": "INVALID_ID", "message": "Invalid identifier."})
+        return cleaned
+
+    def get_session_storage_dir(self, household_id: str, session_id: str, create: bool = True) -> Path:
+        base = self._runtime_session_dir.resolve()
+        target = (base / self._safe_segment(household_id) / self._safe_segment(session_id)).resolve()
+        if not target.is_relative_to(base):
+            raise HTTPException(status_code=400, detail={"code": "INVALID_PATH", "message": "Invalid session path."})
+        if create:
+            target.mkdir(parents=True, exist_ok=True)
+        return target
+
+    def _is_missing_analysis_table_error(self, exc: HTTPException) -> bool:
+        msg = str(exc.detail)
+        return exc.status_code == status.HTTP_502_BAD_GATEWAY and (
+            "PGRST205" in msg or "analysis_sessions" in msg or "does not exist" in msg.lower()
+        )
+
+    def _try_sb_delete_all_analysis_sessions(self, household_id: str) -> None:
+        try:
+            self._sb_request("DELETE", "analysis_sessions", params={"household_id": f"eq.{household_id}"})
+        except HTTPException as exc:
+            if not self._is_missing_analysis_table_error(exc):
+                raise
+        self._local_analysis_sessions = {
+            k: v for k, v in self._local_analysis_sessions.items() if v.get("household_id") != household_id
+        }
+
+    def _write_session_meta_snapshot(self, record: Dict[str, Any]) -> None:
+        """Persist non-secret session metadata JSON alongside session artifacts for reload resilience."""
+        try:
+            sess_dir = self.get_session_storage_dir(record["household_id"], record["id"], create=True)
+            (sess_dir / "session_meta.json").write_text(json.dumps(record, default=str), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _load_disk_analysis_sessions(self, household_id: str) -> List[Dict[str, Any]]:
+        hh_dir = (self._runtime_session_dir / self._safe_segment(household_id)).resolve()
+        if not hh_dir.is_relative_to(self._runtime_session_dir.resolve()) or not hh_dir.exists():
+            return []
+        loaded: List[Dict[str, Any]] = []
+        for meta_file in hh_dir.glob("*/session_meta.json"):
+            try:
+                loaded.append(json.loads(meta_file.read_text(encoding="utf-8")))
+            except Exception:
+                continue
+        return loaded
+
+    def list_analysis_sessions(self, household_id: str) -> List[Dict[str, Any]]:
+        if self.use_memory:
+            in_mem = {
+                r["id"]: copy.deepcopy(r)
+                for r in self._store.get("analysis_sessions", [])
+                if r.get("household_id") == household_id
+            }
+            for disk_rec in self._load_disk_analysis_sessions(household_id):
+                if disk_rec.get("id") and disk_rec["id"] not in in_mem:
+                    in_mem[disk_rec["id"]] = disk_rec
+                    self._store.setdefault("analysis_sessions", []).append(copy.deepcopy(disk_rec))
+            rows = list(in_mem.values())
+            rows.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)
+            return rows
+        try:
+            return self._sb_request(
+                "GET",
+                "analysis_sessions",
+                params={"household_id": f"eq.{household_id}", "order": "created_at.desc", "select": "*"},
+            )
+        except HTTPException as exc:
+            if not self._is_missing_analysis_table_error(exc):
+                raise
+            in_mem = {
+                k: copy.deepcopy(v)
+                for k, v in self._local_analysis_sessions.items()
+                if v.get("household_id") == household_id
+            }
+            for disk_rec in self._load_disk_analysis_sessions(household_id):
+                if disk_rec.get("id") and disk_rec["id"] not in in_mem:
+                    in_mem[disk_rec["id"]] = disk_rec
+                    self._local_analysis_sessions[disk_rec["id"]] = copy.deepcopy(disk_rec)
+            rows = list(in_mem.values())
+            rows.sort(key=lambda r: str(r.get("created_at", "")), reverse=True)
+            return rows
+
+    def get_analysis_session(self, household_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+        if self.use_memory:
+            for r in self._store.get("analysis_sessions", []):
+                if r.get("id") == session_id and r.get("household_id") == household_id:
+                    return copy.deepcopy(r)
+            for disk_rec in self._load_disk_analysis_sessions(household_id):
+                if disk_rec.get("id") == session_id:
+                    self._store.setdefault("analysis_sessions", []).append(copy.deepcopy(disk_rec))
+                    return disk_rec
+            return None
+        try:
+            rows = self._sb_request(
+                "GET",
+                "analysis_sessions",
+                params={"id": f"eq.{session_id}", "household_id": f"eq.{household_id}", "select": "*"},
+            )
+            return rows[0] if rows else None
+        except HTTPException as exc:
+            if not self._is_missing_analysis_table_error(exc):
+                raise
+            rec = self._local_analysis_sessions.get(session_id)
+            if rec and rec.get("household_id") == household_id:
+                return copy.deepcopy(rec)
+            for disk_rec in self._load_disk_analysis_sessions(household_id):
+                if disk_rec.get("id") == session_id:
+                    self._local_analysis_sessions[session_id] = copy.deepcopy(disk_rec)
+                    return disk_rec
+            return None
+
+    def create_analysis_session(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        row = {
+            "id": payload.get("id") or str(uuid.uuid4()),
+            "created_at": now_iso,
+            "updated_at": now_iso,
+            **payload,
+        }
+        if self.use_memory:
+            self._store.setdefault("analysis_sessions", []).append(copy.deepcopy(row))
+            self._write_session_meta_snapshot(row)
+            return copy.deepcopy(row)
+        try:
+            return self._sb_request("POST", "analysis_sessions", json_body=row)[0]
+        except HTTPException as exc:
+            if not self._is_missing_analysis_table_error(exc):
+                raise
+            self._local_analysis_sessions[row["id"]] = copy.deepcopy(row)
+            self._write_session_meta_snapshot(row)
+            return copy.deepcopy(row)
+
+    def update_analysis_session(self, household_id: str, session_id: str, updates: Dict[str, Any]) -> Dict[str, Any]:
+        clean = {k: v for k, v in updates.items() if k not in ("id", "household_id", "owner_user_id")}
+        clean["updated_at"] = datetime.now(timezone.utc).isoformat()
+        if self.use_memory:
+            existing = self.get_analysis_session(household_id, session_id)
+            if existing:
+                for r in self._store.get("analysis_sessions", []):
+                    if r.get("id") == session_id and r.get("household_id") == household_id:
+                        r.update(copy.deepcopy(clean))
+                        self._write_session_meta_snapshot(r)
+                        return copy.deepcopy(r)
+            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Analysis session not found."})
+        try:
+            rows = self._sb_request(
+                "PATCH",
+                "analysis_sessions",
+                params={"id": f"eq.{session_id}", "household_id": f"eq.{household_id}"},
+                json_body=clean,
+            )
+            if not rows:
+                raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Analysis session not found."})
+            return rows[0]
+        except HTTPException as exc:
+            if not self._is_missing_analysis_table_error(exc):
+                raise
+            rec = self.get_analysis_session(household_id, session_id)
+            if not rec or rec.get("household_id") != household_id:
+                raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Analysis session not found."})
+            self._local_analysis_sessions[session_id] = copy.deepcopy(rec)
+            self._local_analysis_sessions[session_id].update(copy.deepcopy(clean))
+            self._write_session_meta_snapshot(self._local_analysis_sessions[session_id])
+            return copy.deepcopy(self._local_analysis_sessions[session_id])
+
+    def set_active_analysis_session(self, household_id: str, session_id: Optional[str]) -> None:
+        """Mark only `session_id` active (or deactivate all CSV sessions when `session_id` is manual)."""
+        sessions = self.list_analysis_sessions(household_id)
+        for s in sessions:
+            should_be_active = (session_id is not None and s["id"] == session_id)
+            if bool(s.get("is_active")) != should_be_active:
+                self.update_analysis_session(household_id, s["id"], {"is_active": should_be_active})
+
+    def delete_analysis_session(self, household_id: str, session_id: str) -> None:
+        if self.use_memory:
+            sessions = self._store.get("analysis_sessions", [])
+            before = len(sessions)
+            self._store["analysis_sessions"] = [
+                r for r in sessions if not (r.get("id") == session_id and r.get("household_id") == household_id)
+            ]
+            if len(self._store["analysis_sessions"]) == before:
+                raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Analysis session not found."})
+        else:
+            try:
+                rows = self._sb_request(
+                    "DELETE",
+                    "analysis_sessions",
+                    params={"id": f"eq.{session_id}", "household_id": f"eq.{household_id}"},
+                )
+                if not rows:
+                    raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Analysis session not found."})
+            except HTTPException as exc:
+                if not self._is_missing_analysis_table_error(exc):
+                    raise
+                rec = self._local_analysis_sessions.get(session_id)
+                if not rec or rec.get("household_id") != household_id:
+                    raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Analysis session not found."})
+                del self._local_analysis_sessions[session_id]
+
+        sess_dir = self.get_session_storage_dir(household_id, session_id, create=False)
+        if sess_dir.exists():
+            shutil.rmtree(sess_dir, ignore_errors=True)
 
 
 _repo_singleton: Optional[SpendWiseRepository] = None

@@ -16,6 +16,7 @@ venv/
 htmlcov/
 backend/.model_cache/
 .model_cache/
+backend/.runtime_sessions/
 
 # Node / Frontend
 node_modules/

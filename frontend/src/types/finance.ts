@@ -384,6 +384,7 @@ export interface InvestmentsResponse {
 
 export interface ChatResponse {
   session_id: string;
+  analysis_session_id?: string | null;
   user_message_id: string;
   assistant_message_id: string;
   reply: string;
@@ -392,6 +393,187 @@ export interface ChatResponse {
   gemini_active: boolean;
   model_used?: string | null;
   safety_notices: string[];
+}
+
+export type DataSourceType = 'manual' | 'csv_upload';
+export type AnalysisType = 'comprehensive' | 'cashflow_and_stability' | 'forecasting';
+export type SessionProcessingStatus =
+  | 'active_manual'
+  | 'uploaded_pending_mapping'
+  | 'preprocessed_pending_review'
+  | 'approved_and_analyzed'
+  | 'insufficient_data'
+  | 'error';
+
+export interface ColumnMappingSuggestion {
+  csv_column: string;
+  suggested_target?: string | null;
+  confidence: 'exact' | 'alias' | 'ambiguous' | 'unmapped';
+  candidate_targets: string[];
+}
+
+export interface CsvUploadResponse {
+  session_id: string;
+  household_id: string;
+  filename: string;
+  file_size_bytes: number;
+  sha256: string;
+  row_count: number;
+  detected_columns: string[];
+  preview_rows: Array<Record<string, string>>;
+  mapping_suggestions: ColumnMappingSuggestion[];
+  ambiguous_columns: string[];
+  required_fields_by_analysis_type: Record<string, string[]>;
+  analysis_type: AnalysisType;
+  is_spendwise_25_col_format: boolean;
+}
+
+export interface PreprocessingReviewResponse {
+  session_id: string;
+  household_id: string;
+  session_name: string;
+  analysis_type: AnalysisType;
+  processing_status: SessionProcessingStatus;
+  source_metadata: Record<string, unknown>;
+  row_reconciliation: {
+    input_rows: number;
+    retained_rows: number;
+    quarantined_rows: number;
+    needs_review_rows: number;
+    valid_clean_rows: number;
+    reconciled: boolean;
+  };
+  missing_values_by_column: Record<string, number>;
+  validation_errors: Record<string, number>;
+  validation_warnings: Record<string, number>;
+  quarantine_reasons: Record<string, number>;
+  available_financial_fields: string[];
+  supported_analysis_types: AnalysisType[];
+  can_proceed: boolean;
+  proceed_blockers: string[];
+  forecasting_supported: boolean;
+  forecasting_reason: string;
+  quality_notices: string[];
+  preview_cleaned_rows: Array<Record<string, unknown>>;
+  preview_quarantined_rows: Array<Record<string, unknown>>;
+}
+
+export interface FinancialStabilityIndicator {
+  key: string;
+  label: string;
+  numeric_value?: number | null;
+  value_display: string;
+  weight: number;
+  weighted_points?: number | null;
+  max_points: number;
+  status: 'healthy' | 'caution' | 'needs_attention' | 'insufficient_data';
+  formula: string;
+  caveat: string;
+}
+
+export interface FinancialStabilityAssessment {
+  overall_score?: number | null;
+  max_possible_score: number;
+  available_weight_coverage_pct: number;
+  status: 'strong' | 'moderate' | 'needs_attention' | 'insufficient_data';
+  scoring_rule: string;
+  indicators: FinancialStabilityIndicator[];
+  positive_indicators: string[];
+  risks: string[];
+  observations: string[];
+  disclaimer: string;
+}
+
+export interface AnalysisSessionSummary {
+  session_id: string;
+  household_id: string;
+  owner_user_id: string;
+  data_source: DataSourceType;
+  session_name: string;
+  analysis_type: AnalysisType;
+  processing_status: SessionProcessingStatus;
+  is_active: boolean;
+  analysis_period?: string | null;
+  data_quality_status: string;
+  overlapping_period_warning?: string | null;
+  last_analyzed_at?: string | null;
+  created_at?: string | null;
+  row_count?: number | null;
+  forecasting_supported?: boolean | null;
+}
+
+export interface ForecastMetricBlock {
+  metric: 'income' | 'expenses' | 'savings' | 'cashflow';
+  historical: Array<{ month: string; value: number }>;
+  forecast: Array<{ month: string; median: number; lower_p10: number; upper_p90: number }>;
+  twelve_month_total_median: number;
+}
+
+export interface UnifiedAnalysisResponse {
+  session: AnalysisSessionSummary;
+  income_analysis: Record<string, unknown>;
+  expense_analysis: Record<string, unknown>;
+  savings_analysis: Record<string, unknown>;
+  loan_analysis: Record<string, unknown>;
+  bills_analysis: Record<string, unknown>;
+  iou_analysis: Record<string, unknown>;
+  goal_analysis: Record<string, unknown>;
+  household_analysis: Record<string, unknown>;
+  monthly_trends: Array<Record<string, unknown>>;
+  category_spending: Array<{ category: string; amount: number }>;
+  stability_assessment: FinancialStabilityAssessment;
+  forecast_readiness: {
+    supported: boolean;
+    historical_months_count: number;
+    missing_months_count: number;
+    min_recommended_months: number;
+    reason: string;
+    limitations: string[];
+  };
+  forecast?: {
+    status: string;
+    model_id: string;
+    device: string;
+    historical_months_count: number;
+    horizon_months: number;
+    trend_summary: string;
+    data_warnings: string[];
+    disclaimer: string;
+    income_forecast?: ForecastMetricBlock | null;
+    expense_forecast?: ForecastMetricBlock | null;
+    savings_forecast?: ForecastMetricBlock | null;
+    cashflow_forecast?: ForecastMetricBlock | null;
+    five_year_projection?: {
+      yearly_series: Array<{
+        year: number;
+        total_contributed: number;
+        estimated_nominal_value: number;
+        estimated_real_value: number;
+      }>;
+      assumptions: string[];
+    } | null;
+  } | null;
+  summary_compatible: HouseholdSummary;
+  calculation_warnings: string[];
+  value_provenance_note: string;
+}
+
+export interface AnalysisSessionComparisonResponse {
+  household_id: string;
+  compared_sessions: Array<{
+    session_id: string;
+    session_name: string;
+    data_source: DataSourceType;
+    analysis_period?: string | null;
+    monthly_income?: number | null;
+    monthly_expenses?: number | null;
+    monthly_commitments?: number | null;
+    monthly_surplus?: number | null;
+    stability_score?: number | null;
+    stability_status: string;
+    forecasting_supported: boolean;
+  }>;
+  note: string;
 }
 
 export interface AIModelStatusItem {

@@ -49,4 +49,5 @@ def send_chat_message(
         user=user,
         message=payload.message,
         session_id=payload.session_id,
+        analysis_session_id=payload.analysis_session_id,
     )

@@ -1,8 +1,12 @@
 import type {
   AffordabilityResponse,
   AIModelsStatus,
+  AnalysisSessionComparisonResponse,
+  AnalysisSessionSummary,
+  AnalysisType,
   Bill,
   ChatResponse,
+  CsvUploadResponse,
   EmiResponse,
   Goal,
   Household,
@@ -11,11 +15,13 @@ import type {
   InvestmentsResponse,
   Iou,
   Loan,
+  PreprocessingReviewResponse,
   Profile,
   ProjectionResponse,
   SaveAndBenefitsResponse,
   ServiceStatus,
   Transaction,
+  UnifiedAnalysisResponse,
   UserContext,
 } from '../types/finance';
 
@@ -47,10 +53,48 @@ export function setUnauthorizedHandler(handler: (() => void | Promise<void>) | n
 
 interface AuthFetchOptions extends RequestInit {
   skipAuth?: boolean;
+  timeoutMs?: number;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out while waiting for the SpendWise AI backend. Please retry.');
+    }
+    if (!url.endsWith('/status')) {
+      try {
+        const probeController = new AbortController();
+        const probeTimer = window.setTimeout(() => probeController.abort(), 3000);
+        try {
+          const probe = await fetch(`${API_BASE}/status`, { signal: probeController.signal });
+          if (probe.ok) {
+            throw new Error(
+              `The SpendWise AI backend is running (${API_BASE}), but this request was dropped or blocked by CORS/server error (check FastAPI logs or stop any older duplicate uvicorn process on port 8000).`
+            );
+          }
+        } finally {
+          window.clearTimeout(probeTimer);
+        }
+      } catch (probeErr) {
+        if (probeErr instanceof Error && probeErr.message.startsWith('The SpendWise AI backend is running')) {
+          throw probeErr;
+        }
+      }
+    }
+    throw new Error(
+      `Unable to reach the SpendWise AI backend (${API_BASE}). Confirm the FastAPI server is running and retry.`
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 async function authFetch(path: string, init: AuthFetchOptions = {}): Promise<Response> {
-  const { skipAuth = false, ...fetchInit } = init;
+  const { skipAuth = false, timeoutMs = 90000, ...fetchInit } = init;
   const headers: Record<string, string> = {
     ...(fetchInit.headers as Record<string, string> | undefined),
   };
@@ -62,12 +106,12 @@ async function authFetch(path: string, init: AuthFetchOptions = {}): Promise<Res
     }
   }
 
-  let res = await fetch(`${API_BASE}${path}`, { ...fetchInit, headers });
+  let res = await fetchWithTimeout(`${API_BASE}${path}`, { ...fetchInit, headers }, timeoutMs);
   if (res.status === 401 && !skipAuth && authRefreshHandler) {
     const refreshedToken = (await authRefreshHandler())?.trim() || null;
     if (refreshedToken) {
       headers['Authorization'] = `Bearer ${refreshedToken}`;
-      res = await fetch(`${API_BASE}${path}`, { ...fetchInit, headers });
+      res = await fetchWithTimeout(`${API_BASE}${path}`, { ...fetchInit, headers }, timeoutMs);
     }
   }
 
@@ -287,10 +331,88 @@ export const api = {
     return apiFetch<InvestmentsResponse>(`/investments/comparisons?${qs}`);
   },
 
-  sendChatMessage: (householdId: string, payload: { session_id?: string | null; message: string }) =>
+  sendChatMessage: (
+    householdId: string,
+    payload: { session_id?: string | null; analysis_session_id?: string | null; message: string }
+  ) =>
     apiFetch<ChatResponse>(`/households/${householdId}/chat/messages`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  uploadCsv: async (
+    householdId: string,
+    file: File,
+    analysisType: AnalysisType = 'comprehensive'
+  ): Promise<CsvUploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('analysis_type', analysisType);
+    const res = await authFetch(`/households/${householdId}/csv/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+    return (await res.json()) as CsvUploadResponse;
+  },
+
+  preprocessCsv: (
+    householdId: string,
+    sessionId: string,
+    payload: {
+      column_mapping: Record<string, string | null>;
+      analysis_type: AnalysisType;
+      assume_shared_if_unmapped: boolean;
+    }
+  ) =>
+    apiFetch<PreprocessingReviewResponse>(`/households/${householdId}/csv/${sessionId}/preprocess`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  approveCsvSession: (
+    householdId: string,
+    sessionId: string,
+    activate = true,
+    includeForecast = true
+  ) =>
+    apiFetch<UnifiedAnalysisResponse>(
+      `/households/${householdId}/analysis-sessions/${sessionId}/approve?activate=${activate}&include_forecast=${includeForecast}`,
+      { method: 'POST' }
+    ),
+
+  listAnalysisSessions: (householdId: string) =>
+    apiFetch<AnalysisSessionSummary[]>(`/households/${householdId}/analysis-sessions`),
+
+  activateAnalysisSession: (householdId: string, sessionId: string) =>
+    apiFetch<AnalysisSessionSummary>(
+      `/households/${householdId}/analysis-sessions/${encodeURIComponent(sessionId)}/activate`,
+      { method: 'POST' }
+    ),
+
+  getUnifiedAnalysis: (
+    householdId: string,
+    sessionId = 'active',
+    includeForecast = false,
+    horizonMonths = 12
+  ) =>
+    apiFetch<UnifiedAnalysisResponse>(
+      `/households/${householdId}/analysis-sessions/${encodeURIComponent(sessionId)}/analysis?include_forecast=${includeForecast}&horizon_months=${horizonMonths}`
+    ),
+
+  runSessionForecast: (householdId: string, sessionId = 'active', horizonMonths = 12) =>
+    apiFetch<UnifiedAnalysisResponse>(
+      `/households/${householdId}/analysis-sessions/${encodeURIComponent(sessionId)}/forecast?horizon_months=${horizonMonths}`,
+      { method: 'POST' }
+    ),
+
+  compareAnalysisSessions: (householdId: string, sessionIds: string[]) =>
+    apiFetch<AnalysisSessionComparisonResponse>(
+      `/households/${householdId}/analysis-sessions/compare?session_ids=${encodeURIComponent(sessionIds.join(','))}`
+    ),
+
+  deleteAnalysisSession: (householdId: string, sessionId: string) =>
+    apiFetch<void>(`/households/${householdId}/analysis-sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
     }),
 
   downloadReport: async (householdId: string): Promise<Blob> => {

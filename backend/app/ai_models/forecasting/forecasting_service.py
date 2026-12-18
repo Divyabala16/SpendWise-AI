@@ -378,17 +378,80 @@ class ForecastingService:
         if "Note:" in str(cashflow.get("double_counting_note", "")):
             warnings.append(str(cashflow["double_counting_note"]))
 
+        return self._run_chronos_on_series(
+            household_id=req.household_id,
+            months=months,
+            series=series,
+            loans=loans,
+            bills=bills,
+            goals=goals,
+            cashflow=cashflow,
+            goals_summary=goals_summary,
+            req=req,
+            warnings=warnings,
+        )
+
+    def forecast_from_series(
+        self,
+        *,
+        household_id: str,
+        months: List[str],
+        income_series: List[float],
+        expense_series: List[float],
+        cashflow_series: List[float],
+        loans: List[Dict[str, Any]],
+        bills: List[Dict[str, Any]],
+        goals: List[Dict[str, Any]],
+        cashflow: Dict[str, Any],
+        req: ForecastRequest,
+        initial_warnings: Optional[List[str]] = None,
+    ) -> ForecastResponse:
+        """Run Chronos-Bolt directly on already-validated unified monthly time-series (CSV or manual)."""
+        goals_summary = calculate_goal_commitments_summary(goals, cashflow)
+        series = {
+            "income": income_series,
+            "expenses": expense_series,
+            "cashflow": cashflow_series,
+            "savings": [round(max(0.0, cf), 2) for cf in cashflow_series],
+        }
+        return self._run_chronos_on_series(
+            household_id=household_id,
+            months=months,
+            series=series,
+            loans=loans,
+            bills=bills,
+            goals=goals,
+            cashflow=cashflow,
+            goals_summary=goals_summary,
+            req=req,
+            warnings=list(initial_warnings or []),
+        )
+
+    def _run_chronos_on_series(
+        self,
+        *,
+        household_id: str,
+        months: List[str],
+        series: Dict[str, List[float]],
+        loans: List[Dict[str, Any]],
+        bills: List[Dict[str, Any]],
+        goals: List[Dict[str, Any]],
+        cashflow: Dict[str, Any],
+        goals_summary: Dict[str, Any],
+        req: ForecastRequest,
+        warnings: List[str],
+    ) -> ForecastResponse:
         if not months:
             return ForecastResponse(
                 status="insufficient_data",
-                household_id=req.household_id,
+                household_id=household_id,
                 model_id=self.chronos.model_id,
                 device=self.chronos._device,
                 historical_months_count=0,
                 horizon_months=req.horizon_months,
                 trend_summary=(
-                    "No shared historical transactions were found for this household. "
-                    "Add shared income and expense entries in Money before generating a Chronos-Bolt forecast."
+                    "No shared historical transactions were found for this household or dataset. "
+                    "Add shared entries or approve a multi-month CSV before generating a Chronos-Bolt forecast."
                 ),
                 data_warnings=warnings + ["Historical transaction series is empty (0 months)."],
                 disclaimer="Chronos-Bolt requires real historical entries; no synthetic history was fabricated.",
@@ -417,13 +480,13 @@ class ForecastingService:
         except Exception as exc:
             logger.exception(
                 "Chronos-Bolt forecasting failed for household %s (months=%d, horizon=%d)",
-                req.household_id,
+                household_id,
                 len(months),
                 chronos_horizon,
             )
             return ForecastResponse(
                 status="model_unavailable",
-                household_id=req.household_id,
+                household_id=household_id,
                 model_id=self.chronos.model_id,
                 device=self.chronos._device,
                 historical_months_count=len(months),
@@ -436,8 +499,6 @@ class ForecastingService:
 
         recurring_bills_monthly = float(cashflow.get("upcoming_bill_commitments", 0.0))
 
-        # Apply verified monthly commitments (EMIs with payoff horizon + unpaid monthly-equivalent bills)
-        # onto Chronos-Bolt gross cash flow without double-counting recorded expenses.
         net_cf_preds: List[Dict[str, float]] = []
         net_sav_preds: List[Dict[str, float]] = []
         for idx, g_step in enumerate(gross_cf_preds, start=1):
@@ -513,7 +574,7 @@ class ForecastingService:
 
         response = ForecastResponse(
             status="ok",
-            household_id=req.household_id,
+            household_id=household_id,
             model_id=self.chronos.model_id,
             device=self.chronos._device,
             historical_months_count=len(months),

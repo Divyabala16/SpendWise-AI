@@ -1,0 +1,151 @@
+{
+  "generated_at_utc": "2026-12-17T10:27:30.236600+00:00",
+  "source_csv": "datasets\\raw\\spendwise_ai_synthetic_5400.csv",
+  "unexpected_source_columns": [],
+  "row_reconciliation": {
+    "input_rows": 5400,
+    "retained_rows": 5400,
+    "quarantined_rows": 0,
+    "reconciled": true,
+    "exact_source_row_accounting": true,
+    "needs_review_rows": 48,
+    "valid_clean_rows": 5352
+  },
+  "missing_values_by_source_column": {
+    "record_id": 0,
+    "household_id": 0,
+    "member_id": 0,
+    "month": 0,
+    "age_group": 27,
+    "is_shared_in_household": 21,
+    "monthly_income_inr": 63,
+    "monthly_expenses_inr": 67,
+    "essential_expenses_inr": 53,
+    "discretionary_expenses_inr": 56,
+    "savings_balance_inr": 91,
+    "has_loan": 15,
+    "loan_status": 0,
+    "loan_type": 4609,
+    "loan_outstanding_inr": 68,
+    "monthly_emi_inr": 69,
+    "loan_interest_rate_pct": 4616,
+    "recurring_bills_inr": 86,
+    "overdue_bills_inr": 57,
+    "iou_lent_inr": 63,
+    "iou_borrowed_inr": 64,
+    "has_goal": 22,
+    "goal_target_inr": 67,
+    "goal_current_inr": 57,
+    "goal_months_remaining": 3862
+  },
+  "missingness_indicator_counts_retained": {
+    "monthly_income_inr_is_missing": 63,
+    "monthly_expenses_inr_is_missing": 67,
+    "essential_expenses_inr_is_missing": 53,
+    "discretionary_expenses_inr_is_missing": 56,
+    "savings_balance_inr_is_missing": 91,
+    "loan_outstanding_inr_is_missing": 68,
+    "monthly_emi_inr_is_missing": 69,
+    "loan_interest_rate_pct_is_missing": 4616,
+    "recurring_bills_inr_is_missing": 86,
+    "overdue_bills_inr_is_missing": 57,
+    "iou_lent_inr_is_missing": 63,
+    "iou_borrowed_inr_is_missing": 64,
+    "goal_target_inr_is_missing": 67,
+    "goal_current_inr_is_missing": 57
+  },
+  "validation_summary": {
+    "total_validation_errors": 48,
+    "total_validation_warnings": 6,
+    "error_counts_by_rule": {
+      "missing_required_boolean": 21,
+      "missing_required_category": 27
+    },
+    "warning_counts_by_rule": {
+      "zero_loan_outstanding_with_positive_emi": 6
+    },
+    "quarantine_reason_counts": {}
+  },
+  "duplicate_conflicts": {
+    "duplicate_record_id_count": 0,
+    "duplicate_record_id_conflicts": {},
+    "household_member_month_duplicate_count": 0,
+    "household_member_month_duplicate_conflicts": {}
+  },
+  "loan_status_counts_retained": {
+    "complete": 632,
+    "details_unknown": 204,
+    "no_loan": 4549,
+    "unknown": 15
+  },
+  "goal_status_counts_retained": {
+    "active_goal": 1458,
+    "details_unknown": 131,
+    "no_goal": 3789,
+    "unknown": 22
+  },
+  "household_aggregation_summary": {
+    "household_month_rows": 1800,
+    "privacy_excluded_member_records": 298,
+    "unknown_sharing_excluded_member_records": 21,
+    "total_excluded_from_shared_totals": 319,
+    "skipped_invalid_month_records": 0
+  },
+  "temporal_quality": {
+    "member_series_count": 450,
+    "household_series_count": 150,
+    "invalid_month_source_rows": [],
+    "out_of_order_member_series_count": 0,
+    "total_member_missing_months": 0,
+    "total_household_missing_months": 0,
+    "member_series_with_gaps": [],
+    "household_series_with_gaps": []
+  },
+  "derived_feature_failures": {
+    "monthly_surplus_inr": {
+      "total_missing": 128,
+      "reasons": {
+        "missing_input:monthly_expenses_inr": 65,
+        "missing_input:monthly_income_inr": 61,
+        "missing_input:monthly_income_inr+monthly_expenses_inr": 2
+      }
+    },
+    "essential_expense_share": {
+      "total_missing": 120,
+      "reasons": {
+        "missing_input:essential_expenses_inr": 53,
+        "missing_input:monthly_expenses_inr": 67
+      }
+    },
+    "monthly_emi_to_income_ratio": {
+      "total_missing": 2658,
+      "reasons": {
+        "missing_input:monthly_emi_inr": 69,
+        "missing_input:monthly_income_inr": 63,
+        "zero_or_nonpositive_denominator:monthly_income_inr": 2526
+      }
+    },
+    "goal_gap_inr": {
+      "total_missing": 102,
+      "reasons": {
+        "missing_input:goal_current_inr": 35,
+        "missing_input:goal_target_inr": 45,
+        "missing_input:goal_target_inr+goal_current_inr": 22
+      }
+    },
+    "emergency_fund_months": {
+      "total_missing": 144,
+      "reasons": {
+        "missing_input:essential_expenses_inr": 53,
+        "missing_input:savings_balance_inr": 91
+      }
+    }
+  },
+  "output_files": {
+    "cleaned_member_month": "datasets\\processed\\cleaned_member_month.csv",
+    "quarantined_records": "datasets\\processed\\quarantined_records.csv",
+    "household_month_summary": "datasets\\processed\\household_month_summary.csv",
+    "preprocessing_report_json": "datasets\\processed\\preprocessing_report.json",
+    "preprocessing_report_markdown": "datasets\\processed\\preprocessing_report.md"
+  }
+}

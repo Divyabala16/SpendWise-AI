@@ -11,17 +11,20 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Bot, CalendarClock, PlusCircle, Trash2 } from 'lucide-react';
+import { Bot, CalendarClock, FileSpreadsheet, PenSquare, PlusCircle, Trash2 } from 'lucide-react';
 import { formatDateShort, formatInr } from '../lib/format';
-import type { HouseholdSummary, MainTab, Transaction } from '../types/finance';
+import type { HouseholdSummary, MainTab, Transaction, UnifiedAnalysisResponse } from '../types/finance';
 import { ConfirmDialog } from './ConfirmDialog';
+import { StabilityCard } from './StabilityCard';
 
 interface HomeTabProps {
   summary: HouseholdSummary | null;
+  unifiedAnalysis: UnifiedAnalysisResponse | null;
   recentTransactions: Transaction[];
   onDeleteTransaction: (txId: string) => Promise<void>;
   onNavigate: (tab: MainTab) => void;
   onOpenChat: () => void;
+  onOpenInputHub: (mode: 'choose' | 'upload') => void;
 }
 
 // Strict palette-aligned chart shades (Bank Navy, Growth Green, and neutral Steel Mist tones)
@@ -29,10 +32,12 @@ const CATEGORY_COLORS = ['#0F7A55', '#0B1F3A', '#3B6E8C', '#5C7B6F', '#7C8FA6', 
 
 export const HomeTab: React.FC<HomeTabProps> = ({
   summary,
+  unifiedAnalysis,
   recentTransactions,
   onDeleteTransaction,
   onNavigate,
   onOpenChat,
+  onOpenInputHub,
 }) => {
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -48,7 +53,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     }
   };
 
-  if (!summary) {
+  const activeSummary = unifiedAnalysis?.summary_compatible || summary;
+
+  if (!activeSummary) {
     return (
       <div className="card-surface p-8 text-center">
         <h2 className="text-lg font-semibold text-[#0B1F3A]">Loading household summary...</h2>
@@ -56,32 +63,76 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     );
   }
 
-  const { cashflow, category_spending, monthly_series, upcoming_commitments, goals_overview } = summary;
-  const displayHouseholdName = summary.household_name.replace(/\s*\(Demo\)$/i, '');
-  const hasAnyTransactions = recentTransactions.length > 0;
+  const { cashflow, category_spending, monthly_series, upcoming_commitments, goals_overview } = activeSummary;
+  const displayHouseholdName = activeSummary.household_name.replace(/\s*\(Demo\)$/i, '');
+  const isCsvActive = unifiedAnalysis?.session.data_source === 'csv_upload';
+  const hasAnyTransactions = isCsvActive ? monthly_series.length > 0 : recentTransactions.length > 0;
 
   return (
     <div className="space-y-6">
+      {/* Unified Data Input Hub Banner */}
+      <div className="card-surface p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold text-[#0B1F3A]">How would you like to add your financial data?</h3>
+          <span className="text-[11px] text-[#0B1F3A]/65">
+            Both Manual Entry and CSV Uploads run through SpendWise AI&apos;s single unified analysis engine
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onNavigate('Money')}
+            className="flex items-start gap-3 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 text-left transition-colors hover:border-[#0F7A55]"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-white">
+              <PenSquare className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#0B1F3A]">Option 1 — Manual Entry</p>
+              <p className="text-[11px] text-[#0B1F3A]/75">
+                Enter your income, expenses, savings, loans, bills, IOUs, and goals.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenInputHub('upload')}
+            className="flex items-start gap-3 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 text-left transition-colors hover:border-[#0F7A55]"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55] text-white">
+              <FileSpreadsheet className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-[#0B1F3A]">Option 2 — Upload CSV</p>
+              <p className="text-[11px] text-[#0B1F3A]/75">
+                Upload an existing financial dataset, preview preprocessing results, and run AI analysis.
+              </p>
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* Overall Household Summary & Ask SpendWise AI Entry Point */}
       <div className="card-surface flex flex-col justify-between gap-4 p-5 md:flex-row md:items-center">
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-[#0B1F3A]">{displayHouseholdName}</h2>
-          <p className="text-sm text-[#0B1F3A]/80">{summary.overall_narrative}</p>
+          <p className="text-sm text-[#0B1F3A]/80">{activeSummary.overall_narrative}</p>
           <p className="text-xs text-[#0B1F3A]/60">
             Formula: {cashflow.formula}
-            {summary.private_entries_excluded_count > 0
-              ? ` (${summary.private_entries_excluded_count} private member entry/entries excluded from shared totals)`
+            {activeSummary.private_entries_excluded_count > 0
+              ? ` (${activeSummary.private_entries_excluded_count} private/unshared entry/entries excluded from shared totals)`
               : ''}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2.5">
           <button
             type="button"
-            onClick={() => onNavigate('Money')}
+            onClick={() => (isCsvActive ? onOpenInputHub('upload') : onNavigate('Money'))}
             className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 text-sm"
           >
             <PlusCircle className="h-4 w-4 text-[#0F7A55]" />
-            Add Entry
+            {isCsvActive ? 'Upload Another CSV' : 'Add Entry'}
           </button>
           <button
             type="button"
@@ -285,76 +336,125 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
       </div>
 
-      {/* Recent Transactions with Delete & Confirmation */}
-      <div className="card-surface p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-semibold text-[#0B1F3A]">Recent Transactions</h3>
-            <p className="text-xs text-[#0B1F3A]/60">Deleting a transaction refreshes all totals and charts immediately.</p>
-          </div>
-          <button type="button" onClick={() => onNavigate('Money')} className="btn-secondary px-3 py-1.5 text-xs">
-            Full Ledger
-          </button>
-        </div>
+      {/* Financial Stability Assessment (Unified Engine) */}
+      {unifiedAnalysis && <StabilityCard assessment={unifiedAnalysis.stability_assessment} />}
 
-        {recentTransactions.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-6 text-center">
-            <p className="text-sm font-medium text-[#0B1F3A]">No transactions yet</p>
-            <p className="mt-1 text-xs text-[#0B1F3A]/70">Start by recording a salary, grocery expense, or utility payment.</p>
+      {/* Recent Transactions (Manual Ledger) or Approved CSV Monthly Table */}
+      {isCsvActive && unifiedAnalysis ? (
+        <div className="card-surface p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-[#0B1F3A]">Approved CSV Monthly Breakdown</h3>
+              <p className="text-xs text-[#0B1F3A]/60">
+                Chronological summary from cleansed shared records ({unifiedAnalysis.session.session_name})
+              </p>
+            </div>
+            <button type="button" onClick={() => onNavigate('Insights')} className="btn-secondary px-3 py-1.5 text-xs">
+              Forecast & Insights
+            </button>
           </div>
-        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#DCE3EE] text-xs uppercase text-[#0B1F3A]/60">
-                  <th className="py-2 pr-3">Date</th>
-                  <th className="py-2 pr-3">Description</th>
-                  <th className="py-2 pr-3">Category</th>
-                  <th className="py-2 pr-3">Member</th>
-                  <th className="py-2 pr-3 text-right">Amount</th>
-                  <th className="py-2 text-right">Action</th>
+                <tr className="border-b border-[#DCE3EE] text-[#0B1F3A]/65">
+                  <th className="py-2 pr-3">Month</th>
+                  <th className="py-2 pr-3 text-right">Income</th>
+                  <th className="py-2 pr-3 text-right">Expenses</th>
+                  <th className="py-2 pr-3 text-right">Repayments (EMI)</th>
+                  <th className="py-2 pr-3 text-right">Surplus</th>
+                  <th className="py-2 text-right">Savings Balance</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DCE3EE]">
-                {recentTransactions.slice(0, 8).map((tx) => (
-                  <tr key={tx.id}>
-                    <td className="py-2.5 pr-3 text-xs text-[#0B1F3A]/70">{formatDateShort(tx.transaction_date)}</td>
-                    <td className="py-2.5 pr-3 font-medium text-[#0B1F3A]">
-                      {tx.description || tx.category}
-                      {tx.is_private && (
-                        <span className="ml-2 rounded border border-[#DCE3EE] bg-[#F7F9FC] px-1.5 py-0.5 text-[10px] text-[#0B1F3A]/70">
-                          Private
-                        </span>
-                      )}
+                {unifiedAnalysis.monthly_trends.map((m, idx) => (
+                  <tr key={String(m.month || idx)}>
+                    <td className="py-2 pr-3 font-semibold text-[#0B1F3A]">{String(m.month)}</td>
+                    <td className="py-2 pr-3 text-right text-[#0F7A55]">{formatInr(Number(m.income || 0))}</td>
+                    <td className="py-2 pr-3 text-right">{formatInr(Number(m.expenses || 0))}</td>
+                    <td className="py-2 pr-3 text-right">{formatInr(Number(m.repayments || 0))}</td>
+                    <td className={`py-2 pr-3 text-right font-semibold ${Number(m.surplus || 0) < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'}`}>
+                      {m.surplus !== null && m.surplus !== undefined ? formatInr(Number(m.surplus)) : 'Missing'}
                     </td>
-                    <td className="py-2.5 pr-3 text-xs text-[#0B1F3A]/80">{tx.category}</td>
-                    <td className="py-2.5 pr-3 text-xs text-[#0B1F3A]/80">{tx.member_name || 'Shared'}</td>
-                    <td
-                      className={`py-2.5 pr-3 text-right font-semibold ${
-                        tx.type === 'income' ? 'text-[#0F7A55]' : 'text-[#0B1F3A]'
-                      }`}
-                    >
-                      {tx.type === 'income' ? '+' : '-'}
-                      {formatInr(tx.amount)}
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setTxToDelete(tx)}
-                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#F7F9FC]"
-                        aria-label={`Delete ${tx.description || tx.category}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Delete
-                      </button>
+                    <td className="py-2 text-right">
+                      {m.savings_balance !== null && m.savings_balance !== undefined ? formatInr(Number(m.savings_balance)) : '—'}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="card-surface p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-[#0B1F3A]">Recent Transactions</h3>
+              <p className="text-xs text-[#0B1F3A]/60">Deleting a transaction refreshes all totals and charts immediately.</p>
+            </div>
+            <button type="button" onClick={() => onNavigate('Money')} className="btn-secondary px-3 py-1.5 text-xs">
+              Full Ledger
+            </button>
+          </div>
+
+          {recentTransactions.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-6 text-center">
+              <p className="text-sm font-medium text-[#0B1F3A]">No transactions yet</p>
+              <p className="mt-1 text-xs text-[#0B1F3A]/70">Start by recording a salary, grocery expense, or utility payment.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#DCE3EE] text-xs uppercase text-[#0B1F3A]/60">
+                    <th className="py-2 pr-3">Date</th>
+                    <th className="py-2 pr-3">Description</th>
+                    <th className="py-2 pr-3">Category</th>
+                    <th className="py-2 pr-3">Member</th>
+                    <th className="py-2 pr-3 text-right">Amount</th>
+                    <th className="py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DCE3EE]">
+                  {recentTransactions.slice(0, 8).map((tx) => (
+                    <tr key={tx.id}>
+                      <td className="py-2.5 pr-3 text-xs text-[#0B1F3A]/70">{formatDateShort(tx.transaction_date)}</td>
+                      <td className="py-2.5 pr-3 font-medium text-[#0B1F3A]">
+                        {tx.description || tx.category}
+                        {tx.is_private && (
+                          <span className="ml-2 rounded border border-[#DCE3EE] bg-[#F7F9FC] px-1.5 py-0.5 text-[10px] text-[#0B1F3A]/70">
+                            Private
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pr-3 text-xs text-[#0B1F3A]/80">{tx.category}</td>
+                      <td className="py-2.5 pr-3 text-xs text-[#0B1F3A]/80">{tx.member_name || 'Shared'}</td>
+                      <td
+                        className={`py-2.5 pr-3 text-right font-semibold ${
+                          tx.type === 'income' ? 'text-[#0F7A55]' : 'text-[#0B1F3A]'
+                        }`}
+                      >
+                        {tx.type === 'income' ? '+' : '-'}
+                        {formatInr(tx.amount)}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setTxToDelete(tx)}
+                          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#F7F9FC]"
+                          aria-label={`Delete ${tx.description || tx.category}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(txToDelete)}

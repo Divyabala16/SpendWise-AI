@@ -34,6 +34,7 @@ from app.services.finance_calc import (
 )
 from app.services.rag import search_approved_sources
 from app.services.repository import SpendWiseRepository
+from app.services.unified_analysis import manual_session_id, resolve_active_session_id, run_unified_session_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ STRICT RULES:
 6. Keep responses concise, structured, and ask at most one small clarifying question at a time if missing data is required.
 7. Explain how every calculation was reached (citing the formula or inputs from the tool output) and distinguish user-entered data from estimates.
 8. When referencing schemes or investment education, include the official source URL, publication/update date, and last-checked date returned by the tool.
-9. Whenever the user asks for a financial forecast, projection, outlook, or future cash flow (including 1-month, 6-month, 12-month, 24-month, or 5-year projections), ALWAYS call `run_chronos_household_forecast` alongside `get_household_financial_summary` and `list_household_goals`. Only call `analyze_financial_text_sentiment` when analyzing financial news or text sentiment.
+9. Whenever the user asks about historical monthly expenses, income, or spending trends across recent months (e.g., "last 5 months" or monthly comparison), call `get_monthly_expense_history` alongside `get_household_financial_summary`. Whenever the user asks for a **future** financial forecast, prediction, or projection (1-month, 6-month, 12-month, 24-month, or 5-year outlook), ALWAYS call `run_chronos_household_forecast` alongside `get_household_financial_summary` and `list_household_goals`. Whenever the user asks about financial stability, score, risks, or health, call `get_financial_stability_assessment` alongside `get_household_financial_summary`. Only call `analyze_financial_text_sentiment` when analyzing financial news or text sentiment.
 10. Never ask the user to re-enter household transactions, bills, loans, EMIs, or goals already present in the database, and never ask about unrelated purchases (such as a car loan) unless the user specifically asked about buying one.
 11. Only report a forecasting error if `run_chronos_household_forecast` returns `status != "ok"`. In forecasts and summaries, clearly separate: (A) Confirmed income minus recorded expenses (before EMIs/bills), (B) Available cash flow after active loan EMIs and unpaid bills, (C) Remaining cash after active savings goal monthly allocations, (D) Model-generated Chronos-Bolt estimates with uncertainty intervals (`lower_p10` to `upper_p90`), and (E) Estimated 5-year scenario values with assumptions and caveats (never guaranteed returns).
 """
@@ -254,12 +255,59 @@ class ChatService:
         household_id: str,
         citations_collector: List[SourceCitation],
         tools_used: List[str],
+        user: Optional[UserContext] = None,
+        analysis_session_id: Optional[str] = None,
     ) -> List[Callable[..., Dict[str, Any]]]:
-        """Build read-only & deterministic calculator Python tools bound to an authorized household."""
+        """Build read-only & deterministic calculator Python tools bound to an authorized household and active session."""
+        effective_user = user or UserContext(user_id="tool-context", display_name="Household User", is_demo_user=True)
+        resolved_analysis_id = resolve_active_session_id(household_id, analysis_session_id, effective_user, self.repo)
+
+        def _get_active_unified() -> Any:
+            return run_unified_session_analysis(
+                household_id=household_id,
+                session_id=resolved_analysis_id,
+                user=effective_user,
+                repo=self.repo,
+                include_forecast=False,
+            )
 
         def get_household_financial_summary() -> Dict[str, Any]:
-            """Get the household's verified monthly income, expenses, loan EMIs, bills, active savings goal requirements, and remaining cash."""
+            """Get the active session's verified monthly income, expenses, loan EMIs, bills, savings goals, category breakdown, and cash flow."""
             tools_used.append("get_household_financial_summary")
+            unified = _get_active_unified()
+            if unified.session.data_source == "csv_upload":
+                cf = unified.summary_compatible.cashflow
+                return {
+                    "data_source": "csv_upload",
+                    "session_id": unified.session.session_id,
+                    "session_name": unified.session.session_name,
+                    "analysis_period": unified.session.analysis_period,
+                    "data_quality_status": unified.session.data_quality_status,
+                    "has_transactions": True,
+                    "cashflow": cf,
+                    "income_analysis": unified.income_analysis,
+                    "expense_analysis": unified.expense_analysis,
+                    "savings_analysis": unified.savings_analysis,
+                    "loan_analysis": unified.loan_analysis,
+                    "bills_analysis": unified.bills_analysis,
+                    "iou_analysis": unified.iou_analysis,
+                    "goal_analysis": unified.goal_analysis,
+                    "goals_summary": {
+                        "active_goals": unified.goal_analysis,
+                    },
+                    "monthly_trends_available": unified.monthly_trends,
+                    "stability_summary": {
+                        "overall_score": unified.stability_assessment.overall_score,
+                        "status": unified.stability_assessment.status,
+                    },
+                    "verified_breakdown": {
+                        "A_income_minus_recorded_expenses": cf.get("available_after_expenses"),
+                        "B_available_after_commitments": cf.get("available_balance"),
+                    },
+                    "calculation_warnings": unified.calculation_warnings,
+                    "note": "Values come strictly from the approved preprocessed CSV dataset (quarantined and private rows excluded).",
+                }
+
             members = self.repo.list_items("household_members", household_id)
             members_by_id = {m["id"]: m for m in members}
             transactions = self.repo.list_items("transactions", household_id)
@@ -280,6 +328,9 @@ class ChatService:
                 if l.get("status", "active") == "active"
             ]
             return {
+                "data_source": "manual",
+                "session_id": unified.session.session_id,
+                "session_name": unified.session.session_name,
                 "has_transactions": len(transactions) > 0,
                 "transaction_count": len(transactions),
                 "active_loans_count": len(active_loans),
@@ -288,6 +339,11 @@ class ChatService:
                 "unsettled_ious_count": len([i for i in ious if not i.get("is_settled")]),
                 "cashflow": cashflow,
                 "goals_summary": goals_summary,
+                "monthly_trends_available": unified.monthly_trends,
+                "stability_summary": {
+                    "overall_score": unified.stability_assessment.overall_score,
+                    "status": unified.stability_assessment.status,
+                },
                 "verified_breakdown": {
                     "A_income_minus_recorded_expenses": cashflow["available_after_expenses"],
                     "B_available_after_commitments": cashflow["available_balance"],
@@ -296,9 +352,73 @@ class ChatService:
                 "note": "Private member entries are excluded automatically from shared household totals.",
             }
 
+        def get_financial_stability_assessment() -> Dict[str, Any]:
+            """Get the deterministic backend financial stability score, status, indicator formulas, risks, and positive observations for the active dataset."""
+            tools_used.append("get_financial_stability_assessment")
+            unified = _get_active_unified()
+            return {
+                "session_name": unified.session.session_name,
+                "data_source": unified.session.data_source,
+                **unified.stability_assessment.model_dump(),
+            }
+
+        def get_monthly_expense_history(months_count: int = 5) -> Dict[str, Any]:
+            """Get the latest chronological monthly expenses, essential/discretionary split, income, surplus, highest/lowest months, and trend from the active dataset."""
+            tools_used.append("get_monthly_expense_history")
+            unified = _get_active_unified()
+            trends = list(unified.monthly_trends or [])
+            requested = max(1, min(24, int(months_count or 5)))
+            window = trends[-requested:] if trends else []
+            if not window:
+                return {
+                    "session_name": unified.session.session_name,
+                    "data_source": unified.session.data_source,
+                    "available": False,
+                    "message": "No monthly financial periods are recorded in the active session.",
+                    "months": [],
+                }
+
+            exp_values = [float(item.get("expenses") or 0.0) for item in window]
+            total_exp = round(sum(exp_values), 2)
+            avg_exp = round(total_exp / len(window), 2)
+            highest = max(window, key=lambda item: float(item.get("expenses") or 0.0))
+            lowest = min(window, key=lambda item: float(item.get("expenses") or 0.0))
+            first_exp = float(window[0].get("expenses") or 0.0)
+            last_exp = float(window[-1].get("expenses") or 0.0)
+            delta = round(last_exp - first_exp, 2)
+            trend_direction = "increased" if delta > 0 else ("decreased" if delta < 0 else "unchanged")
+
+            return {
+                "session_name": unified.session.session_name,
+                "data_source": unified.session.data_source,
+                "available": True,
+                "requested_months": requested,
+                "returned_months_count": len(window),
+                "total_available_months_in_dataset": len(trends),
+                "period_range": f"{window[0]['month']} to {window[-1]['month']}" if len(window) > 1 else window[0]["month"],
+                "months": window,
+                "summary": {
+                    "total_expenses": total_exp,
+                    "average_monthly_expenses": avg_exp,
+                    "highest_expense_month": {"month": highest["month"], "expenses": highest["expenses"]},
+                    "lowest_expense_month": {"month": lowest["month"], "expenses": lowest["expenses"]},
+                    "change_first_to_last_month": delta,
+                    "trend_direction": trend_direction,
+                },
+                "note": "Calculated strictly in Python using actual monthly dates present in the active approved dataset.",
+            }
+
         def list_household_goals() -> Dict[str, Any]:
-            """List all household savings goals with target amount, current savings, progress percent, and monthly saving needed."""
+            """List savings goals and goal progress for the active session."""
             tools_used.append("list_household_goals")
+            unified = _get_active_unified()
+            if unified.session.data_source == "csv_upload":
+                return {
+                    "data_source": "csv_upload",
+                    "goal_analysis": unified.goal_analysis,
+                    "goals": unified.summary_compatible.goals_overview.get("items", []),
+                    "count": unified.summary_compatible.goals_overview.get("total_goals", 0),
+                }
             goals = self.repo.list_items("goals", household_id)
             items = []
             for g in goals:
@@ -385,29 +505,26 @@ class ChatService:
             horizon_months: int = 12,
             include_five_year_projection: bool = True,
         ) -> Dict[str, Any]:
-            """Run Amazon Chronos-Bolt multi-month forecast (1-24m) and 5-year outlook using existing transactions, EMIs, bills, and savings goals."""
+            """Run Amazon Chronos-Bolt multi-month forecast (1-24m) and 5-year outlook on the active dataset/session."""
             tools_used.append("run_chronos_household_forecast")
             try:
                 safe_horizon = max(1, min(60, int(horizon_months or 12)))
-                manager: AIModelManager = get_ai_model_manager()
-                svc = manager.get_forecasting_service(self.repo)
-                res = svc.forecast_household(
-                    ForecastRequest(
-                        household_id=household_id,
-                        horizon_months=safe_horizon,
-                        include_five_year_projection=bool(include_five_year_projection),
-                        explain_with_gemini=False,
-                    )
+                unified_fc = run_unified_session_analysis(
+                    household_id=household_id,
+                    session_id=resolved_analysis_id,
+                    user=effective_user,
+                    repo=self.repo,
+                    include_forecast=True,
+                    horizon_months=safe_horizon,
                 )
-                payload = res.model_dump()
+                payload = unified_fc.forecast or {"status": "insufficient_data"}
+                payload["session_name"] = unified_fc.session.session_name
+                payload["data_source"] = unified_fc.session.data_source
                 payload["summary_highlights"] = {
-                    "status": res.status,
+                    "status": payload.get("status"),
                     "requested_horizon_months": safe_horizon,
-                    "chronos_horizon_months": res.horizon_months,
-                    "historical_months_count": res.historical_months_count,
-                    "verified_baseline": (
-                        res.five_year_projection.verified_baseline if res.five_year_projection else None
-                    ),
+                    "chronos_horizon_months": payload.get("horizon_months"),
+                    "historical_months_count": payload.get("historical_months_count"),
                 }
                 return payload
             except Exception as exc:
@@ -426,6 +543,8 @@ class ChatService:
 
         return [
             get_household_financial_summary,
+            get_monthly_expense_history,
+            get_financial_stability_assessment,
             list_household_goals,
             run_emi_estimate,
             check_purchase_affordability,
@@ -437,61 +556,73 @@ class ChatService:
     def _deterministic_fallback_reply(
         self,
         household_id: str,
+        user: UserContext,
+        analysis_session_id: Optional[str],
         message: str,
         citations: List[SourceCitation],
         tools_used: List[str],
         key_configured: bool = False,
     ) -> str:
-        """Provide an accurate, transparent deterministic fallback summary."""
-        members = {m["id"]: m for m in self.repo.list_items("household_members", household_id)}
-        transactions = self.repo.list_items("transactions", household_id)
-        bills = self.repo.list_items("bills", household_id)
-        loans = self.repo.list_items("loans", household_id)
-        goals = self.repo.list_items("goals", household_id)
-        cashflow = calculate_household_cashflow(transactions, bills, loans, members)
+        """Provide an accurate, transparent deterministic fallback summary bound to the active analysis session."""
+        unified = run_unified_session_analysis(
+            household_id=household_id,
+            session_id=analysis_session_id,
+            user=user,
+            repo=self.repo,
+            include_forecast=False,
+        )
+        cashflow = unified.summary_compatible.cashflow
         tools_used.append("get_household_financial_summary")
+        tools_used.append("get_financial_stability_assessment")
 
         found_sources = search_approved_sources(message, limit=3)
         citations.extend(found_sources)
         tools_used.append("search_official_indian_sources")
 
         mode_note = (
-            "This fallback summary was generated deterministically from your verified household ledger and official references."
+            "This fallback summary was generated deterministically from your active verified analysis session and official references."
             if key_configured
             else "Gemini AI key is not configured on the backend, so I am answering using deterministic backend summaries and official references."
         )
 
-        if not transactions and not goals and not loans and not bills:
-            return (
-                "Your household currently has no recorded transactions, bills, loans, or savings goals yet, so I cannot "
-                "calculate your cash flow or affordability without your numbers.\n\n"
-                "To get started, add your monthly income and regular expenses in the **Money** tab (or ask me with specific "
-                f"numbers, such as an item price and available savings). Note: {mode_note}"
-            )
+        if unified.session.data_source == "manual":
+            transactions = self.repo.list_items("transactions", household_id)
+            bills = self.repo.list_items("bills", household_id)
+            loans = self.repo.list_items("loans", household_id)
+            goals = self.repo.list_items("goals", household_id)
+            if not transactions and not goals and not loans and not bills:
+                return (
+                    "Your household currently has no recorded transactions, bills, loans, or savings goals yet, so I cannot "
+                    "calculate your cash flow or affordability without your numbers.\n\n"
+                    "To get started, add your monthly income and regular expenses in the **Money** tab (or upload a CSV dataset). "
+                    f"Note: {mode_note}"
+                )
 
-        q_lower = message.lower()
+        stab = unified.stability_assessment
+        stab_str = (
+            f"Financial stability score: **{stab.overall_score}/100 ({stab.status})**."
+            if stab.overall_score is not None
+            else "Financial stability status: **insufficient data**."
+        )
         parts: List[str] = [
-            f"Based on your recorded shared household entries: confirmed income is **INR {cashflow['confirmed_income']:,.0f}**, "
-            f"recorded expenses are **INR {cashflow['recorded_expenses']:,.0f}**, and monthly loan/bill commitments are "
-            f"**INR {cashflow['total_commitments']:,.0f}**, leaving **INR {cashflow['available_balance']:,.0f}** available.",
+            f"Active Session: **{unified.session.session_name}** (`{unified.session.data_source}`, period: {unified.session.analysis_period or 'N/A'}).\n\n"
+            f"Confirmed monthly income is **INR {cashflow['confirmed_income']:,.0f}**, recorded expenses are "
+            f"**INR {cashflow['recorded_expenses']:,.0f}**, and monthly commitments are **INR {cashflow['total_commitments']:,.0f}**, "
+            f"leaving **INR {cashflow['available_balance']:,.0f}** available. {stab_str}",
             f"Calculation formula: `{cashflow['formula']}`.",
         ]
 
+        q_lower = message.lower()
         if "goal" in q_lower or "save" in q_lower or "saving" in q_lower:
-            if goals:
-                g = goals[0]
-                plan = calculate_goal_plan(
-                    float(g["target_amount"]),
-                    float(g["current_amount"]),
-                    date.fromisoformat(str(g["target_date"])[:10]),
-                )
+            goal_items = unified.summary_compatible.goals_overview.get("items", [])
+            if goal_items:
+                g0 = goal_items[0]
                 parts.append(
-                    f"Your top listed goal **{g['title']}** is at **{plan.progress_percent}%** "
-                    f"(INR {float(g['current_amount']):,.0f} of INR {float(g['target_amount']):,.0f}), "
-                    f"needing an estimated **INR {plan.estimated_monthly_saving_needed:,.0f}/month** over {plan.months_remaining} month(s)."
+                    f"Your tracked goal **{g0['title']}** is at **{g0['progress_percent']}%** "
+                    f"(INR {float(g0['current_amount']):,.0f} of INR {float(g0['target_amount']):,.0f})."
                 )
             else:
-                parts.append("You have no savings goals recorded yet. Add one in the **Goals** tab to track monthly savings needed.")
+                parts.append("No active savings goals are recorded in this dataset/session.")
 
         if any(word in q_lower for word in ["invest", "bond", "mutual", "fd", "gold", "rate", "yield", "stock"]):
             parts.append(
@@ -508,11 +639,11 @@ class ChatService:
 
         if key_configured:
             parts.append(
-                "_(This deterministic fallback summary was generated from your verified household ledger and official sources because Gemini AI could not complete the reply.)_"
+                "_(This deterministic fallback summary was generated from your verified session data and official sources because Gemini AI could not complete the reply.)_"
             )
         else:
             parts.append(
-                "_(Gemini AI key is not configured on the backend; this reply was generated deterministically from your verified household ledger and official sources.)_"
+                "_(Gemini AI key is not configured on the backend; this reply was generated deterministically from your verified session data and official sources.)_"
             )
         return "\n\n".join(parts)
 
@@ -522,8 +653,18 @@ class ChatService:
         user: UserContext,
         message: str,
         session_id: Optional[str] = None,
+        analysis_session_id: Optional[str] = None,
     ) -> ChatMessageResponse:
-        """Process a user chat message safely and persist session history."""
+        """Process a user chat message safely bound to the active analysis session."""
+        resolved_analysis_id = resolve_active_session_id(household_id, analysis_session_id, user, self.repo)
+        # Verify up front that an unapproved CSV session cannot enter Ask AI context
+        run_unified_session_analysis(
+            household_id=household_id,
+            session_id=resolved_analysis_id,
+            user=user,
+            repo=self.repo,
+            include_forecast=False,
+        )
         clean_message = _sanitize_for_prompt(message)
         safety_notices: List[str] = []
 
@@ -586,7 +727,13 @@ class ChatService:
                     if self._gemini_client_factory
                     else genai.Client(api_key=api_key)
                 )
-                tools = self._build_tools_for_household(household_id, citations, tools_used)
+                tools = self._build_tools_for_household(
+                    household_id,
+                    citations,
+                    tools_used,
+                    user=user,
+                    analysis_session_id=resolved_analysis_id,
+                )
                 config = (
                     types.GenerateContentConfig(
                         system_instruction=SYSTEM_INSTRUCTION,
@@ -625,7 +772,7 @@ class ChatService:
 
             if not gemini_active:
                 reply_text = self._deterministic_fallback_reply(
-                    household_id, clean_message, citations, tools_used, key_configured=True
+                    household_id, user, resolved_analysis_id, clean_message, citations, tools_used, key_configured=True
                 )
                 if last_error_kind == "invalid_credentials":
                     safety_notices.append("Gemini API credentials were rejected; deterministic backend summary shown instead.")
@@ -637,7 +784,7 @@ class ChatService:
                     safety_notices.append("Gemini API could not be reached right now; deterministic backend summary shown instead.")
         else:
             reply_text = self._deterministic_fallback_reply(
-                household_id, clean_message, citations, tools_used, key_configured=False
+                household_id, user, resolved_analysis_id, clean_message, citations, tools_used, key_configured=False
             )
 
         if safety_notices:
@@ -657,6 +804,7 @@ class ChatService:
 
         return ChatMessageResponse(
             session_id=session_id,
+            analysis_session_id=resolved_analysis_id,
             user_message_id=user_msg_row["id"],
             assistant_message_id=assistant_msg_row["id"],
             reply=reply_text,

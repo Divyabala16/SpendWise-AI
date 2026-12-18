@@ -1,0 +1,15 @@
+# SpendWise AI — End-to-End User Journey Test Report
+
+## 1. Manual Entry Journey (End-to-End)
+- **Covered in:** `test_unified_engine_manual_vs_csv_parity_overlap_warning_and_chat_isolation`, `test_transaction_create_edit_delete_refreshes_summary`, `test_custom_goal_contribution_persists_and_recalculates_progress`, `test_gemini_active_session_tools_grounded_end_to_end`.
+- **Verified flow:** Creating/editing/deleting manual transactions and goals updates shared cash flow, triggers the unified analysis engine (`manual:<household_id>`), computes transparent Financial Stability scores (`96.0/100` in parity case; populated demo household score & breakdown verified), and grounds Ask AI tool outputs (`get_household_financial_summary`, `get_financial_stability_assessment`) strictly in current verified numbers.
+
+## 2. CSV Upload Journey (End-to-End)
+- **Covered in:**
+  - Automated TestClient pipeline with Chronos-Bolt mock (`test_mandatory_preprocessing_gate_blocks_unapproved_csv_and_enforces_audit_rules` + `test_unified_engine_manual_vs_csv_parity_overlap_warning_and_chat_isolation`): multipart `.csv` upload → header/mapping detection → `model_evaluation` preprocessing → blocked `409` pre-approval guard → explicit user confirmation → unified analysis (`96.0/100`) + 12-month forecast generation (`_FakeChronosModel` in unit tests) + overlap warning + Ask AI answering directly from approved CSV numbers + clean session deletion.
+  - Real 5,400-row dataset HTTP E2E check (`datasets/raw/spendwise_ai_synthetic_5400.csv`): Upload (`5,400` rows) → Preprocess (`5,352` clean + `48` `needs_review`, `0` quarantined) → Approve & Analyze (`2025-01 to 2025-12`, per-household monthly income `₹91,305.33`, expenses `₹71,912.67`, stability score `88.0 / 100` `strong`, `forecasting_supported=True`), followed by clean session deletion leaving original CSV unmodified.
+
+## 3. Known Limitations & Test Scope Notes
+- `backend/tests/test_ai_models_real_inference.py` (which executes heavy live Hugging Face weight downloads/inference for Chronos-Bolt and FinBERT) was excluded from the fast automated regression run (`--ignore=tests/test_ai_models_real_inference.py`); Chronos-Bolt forecasting end-to-end inside `test_unified_csv_and_analysis.py` used a deterministic test stub (`_FakeChronosModel`), and Gemini AFC tool execution used a fake client factory (`_FakeModels`).
+- Live Supabase remote SQL migration [0003_analysis_sessions.sql](file:///d:/SpendWise-AI/supabase/migrations/0003_analysis_sessions.sql) was authored but not executed against the remote Supabase project without approval; when that table is absent on a remote DB, `SpendWiseRepository` safely stores CSV session metadata in memory and artifacts under `.gitignore`d `backend/.runtime_sessions/`.
+- No automated browser Playwright/Cypress E2E UI test was executed against a running Vite+Uvicorn server pair; frontend UI compilation and type safety were verified via `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`).
