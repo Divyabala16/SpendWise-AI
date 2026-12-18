@@ -16,8 +16,10 @@ model_evaluation/
 ├── report.py              # Reconciled JSON & Markdown preprocessing report generator
 ├── pipeline.py            # End-to-end offline preprocessing orchestrator
 ├── run_preprocessing.py   # CLI entrypoint
+├── eda.py                 # Offline EDA, correlation, outlier & forecasting-readiness CLI
 ├── tests/
 │   ├── __init__.py
+│   ├── test_eda.py
 │   └── test_preprocessing.py
 └── README.md
 ```
@@ -67,16 +69,16 @@ cd D:\SpendWise-AI
 .\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
-*(Note: Core preprocessing relies only on the Python standard library; `pytest` is used for automated verification.)*
+*(Note: Core preprocessing relies only on the Python standard library; `eda.py` uses `pandas` and `numpy` from `backend/requirements.txt`, and `pytest` is used for automated verification.)*
 
 ---
 
-## 4. Running Preprocessing & Tests
+## 4. Running Preprocessing, EDA & Tests
 
 ### Run CLI Preprocessing
 ```powershell
 cd D:\SpendWise-AI
-.\backend\.venv\Scripts\python.exe -m model_evaluation.run_preprocessing --input datasets/raw/synthetic_finances.csv --output-dir datasets/processed
+.\backend\.venv\Scripts\python.exe -m model_evaluation.run_preprocessing --input datasets/raw/spendwise_ai_synthetic_5400.csv --output-dir datasets/processed
 ```
 
 Options:
@@ -84,12 +86,19 @@ Options:
 - `--output-dir`: Destination folder for all 5 output artifacts (default: `datasets/processed`).
 - `--strict-columns`: Fail with exit code `2` if unexpected columns exist beyond the 25 source columns.
 
-Generated outputs:
+Generated preprocessing outputs:
 1. `cleaned_member_month.csv`
 2. `quarantined_records.csv`
 3. `household_month_summary.csv`
 4. `preprocessing_report.json`
 5. `preprocessing_report.md`
+
+### Run Offline EDA & Forecasting Readiness
+```powershell
+cd D:\SpendWise-AI
+.\backend\.venv\Scripts\python.exe -m model_evaluation.eda
+```
+Reads `datasets/processed/` and writes `feature_statistics.csv`, `correlation_analysis.csv`, `monthly_trends.csv`, `outlier_analysis.csv`, `forecasting_readiness.md`, and `eda_report.md` under `datasets/analysis/`.
 
 ### Run Automated Tests
 ```powershell
