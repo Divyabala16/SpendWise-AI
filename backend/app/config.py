@@ -29,6 +29,24 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    enable_google_search_grounding: bool = False
+
+    # Chatbot Rulebook Configuration (v1.0)
+    high_spending_increase_pct: float = 20.0
+    high_spending_min_delta_inr: float = 1000.0
+    rulebook_version: str = "1.0"
+    rulebook_pdf_path: str = str(
+        Path(__file__).resolve().parents[1]
+        / "resources"
+        / "rulebooks"
+        / "SpendWise_AI_Financial_Chatbot_Rulebook.pdf"
+    )
+    rulebook_config_path: str = str(
+        Path(__file__).resolve().parents[1]
+        / "resources"
+        / "rulebooks"
+        / "rulebook_v1.json"
+    )
 
     # AI Model Layer (Chronos-Bolt, FinBERT, FinGPT)
     chronos_model_id: str = "amazon/chronos-bolt-small"

@@ -23,7 +23,7 @@ export const FloatingAIAssistant = forwardRef<HTMLButtonElement, FloatingAIAssis
         {/* Accessible hover/focus tooltip without permanent side clutter */}
         <span
           role="tooltip"
-          className="pointer-events-none absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border border-[#DCE3EE] bg-[#0B1F3A] px-2.5 py-1 text-xs font-medium text-[#FFFFFF] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          className="pointer-events-none absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-[#24372E] bg-[#121E19] px-2.5 py-1 text-xs font-medium text-[#E7F0EA] opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
         >
           Ask SpendWise
         </span>
@@ -36,7 +36,7 @@ export const FloatingAIAssistant = forwardRef<HTMLButtonElement, FloatingAIAssis
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           title="Ask SpendWise"
-          className="flex h-[50px] w-[50px] items-center justify-center rounded-full border border-[#DCE3EE]/30 bg-[#0B1F3A] text-[#FFFFFF] shadow-md transition-colors hover:bg-[#132F56] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B1F3A]"
+          className="flex h-[50px] w-[50px] items-center justify-center rounded-full border border-[#16C79A]/50 bg-[#121E19] text-[#16C79A] shadow-xl transition-colors hover:border-[#16C79A] hover:bg-[#172720] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16C79A]"
         >
           <Bot className="h-5 w-5" aria-hidden="true" />
         </button>

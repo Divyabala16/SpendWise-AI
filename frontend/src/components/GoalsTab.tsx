@@ -1,15 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Calculator,
   Calendar,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Edit3,
   Plus,
-  PlusCircle,
-  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -39,15 +35,15 @@ const GOAL_CATEGORIES = [
 const PRIORITY_META: Record<Goal['priority'], { label: string; badgeClass: string }> = {
   essential: {
     label: 'Must-have',
-    badgeClass: 'border-[#0B1F3A]/25 bg-[#F7F9FC] text-[#0B1F3A]',
+    badgeClass: 'border border-[#16C79A]/30 bg-[#16C79A]/15 text-[#16C79A]',
   },
   important: {
     label: 'Important',
-    badgeClass: 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]',
+    badgeClass: 'border border-[#26A982]/30 bg-[#26A982]/15 text-[#26A982]',
   },
   aspirational: {
     label: 'Nice to have',
-    badgeClass: 'border-[#DCE3EE] bg-[#FFFFFF] text-[#42546D]',
+    badgeClass: 'border border-[#24372E] bg-[#172720] text-[#91A49A]',
   },
 };
 
@@ -88,6 +84,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
 
   // Goal deletion modal
   const [goalToDelete, setGoalToDelete] = useState<Goal | null>(null);
+  const [showPurchaseCalc, setShowPurchaseCalc] = useState(false);
 
   // Purchase Affordability & Save-First vs EMI Comparison
   const [itemName, setItemName] = useState('Family Refrigerator');
@@ -298,76 +295,55 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header & Primary Action */}
-      <section aria-label="Goals header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">Savings &amp; Planning</p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Savings Goals &amp; Planner</h2>
-          <p className="text-sm text-[#42546D]">
-            Track savings targets and compare saving first vs. monthly EMI.
-          </p>
+    <div className="space-y-4">
+      {/* 1. Header (My-ui.docx Page 5) */}
+      <section aria-label="Goals header" className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-[#E7F0EA] sm:text-2xl">Goals</h2>
+          <p className="text-xs text-[#91A49A]">Track savings targets, add contributions, and plan major purchases.</p>
         </div>
 
         <button
           type="button"
           onClick={openCreateGoal}
           aria-expanded={goalFormOpen}
-          className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
+          className="btn-primary inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2 text-xs"
         >
           {goalFormOpen && !editingGoalId ? (
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span>{editingGoalId ? 'Editing goal' : goalFormOpen ? 'Close form' : 'New goal'}</span>
+          <span>{editingGoalId ? 'Editing goal' : goalFormOpen ? 'Close form' : 'New Goal'}</span>
         </button>
       </section>
 
-      {/* 2. Plain-Language Goals Summary Grid */}
-      <section aria-label="Goals overview summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 2. Dark 3-Card Summary Strip */}
+      <section aria-label="Goals overview summary" className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Already Saved</p>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F7A55]">{formatInr(goalsTotals.saved)}</p>
-          <p className="mt-1 text-xs text-[#42546D]">
-            Across {goals.length} {goals.length === 1 ? 'goal' : 'goals'}
-            {goalsTotals.completedCount > 0 ? ` (${goalsTotals.completedCount} reached)` : ''}
-          </p>
+          <p className="text-[11px] font-medium text-[#91A49A]">Total Saved</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#16C79A]">{formatInr(goalsTotals.saved)}</p>
         </div>
 
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Total Target</p>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">{formatInr(goalsTotals.target)}</p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            {formatInr(goalsTotals.remaining)} left to save
-          </p>
+          <p className="text-[11px] font-medium text-[#91A49A]">Combined Target</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#E7F0EA]">{formatInr(goalsTotals.target)}</p>
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">{formatInr(goalsTotals.remaining)} remaining</p>
         </div>
 
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Save Monthly</p>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
-            {formatInr(goalsTotals.monthlyNeededTotal)}/mo
+          <p className="text-[11px] font-medium text-[#91A49A]">Overall Progress</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#E7F0EA]">{goalsTotals.pct}%</p>
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">
+            {goals.length} active goal(s) · Need {formatInr(goalsTotals.monthlyNeededTotal)}/mo
           </p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">Progress: {goalsTotals.pct}%</p>
-        </div>
-
-        <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Money Left This Month</p>
-          <p
-            className={`mt-1.5 text-xl font-bold tabular-nums ${
-              availableMonthlyBalance < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
-            }`}
-          >
-            {formatInr(availableMonthlyBalance)}
-          </p>
-          <p className="mt-1 text-xs text-[#42546D]">From active household data</p>
         </div>
       </section>
 
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+          className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-sm text-[#E47777]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -376,22 +352,17 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
 
       {/* 3. Collapsible Create / Edit Goal Form */}
       {goalFormOpen && (
-        <div ref={formPanelRef} className="card-surface border-[#0B1F3A]/25 p-5 sm:p-6">
+        <div ref={formPanelRef} className="card-surface border-[#16C79A]/40 p-5 sm:p-6">
           <form onSubmit={handleSaveGoal} className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
-                  <Target className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">
-                  {editingGoalId ? 'Edit Goal' : 'New Savings Goal'}
-                </h3>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+              <h3 className="text-base font-semibold text-[#E7F0EA]">
+                {editingGoalId ? 'Edit Goal' : 'New Savings Goal'}
+              </h3>
               <button
                 type="button"
                 onClick={() => resetGoalForm(true)}
                 aria-label="Close goal form"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#24372E] text-[#91A49A] hover:bg-[#172720] hover:text-[#E7F0EA]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -399,7 +370,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div className="sm:col-span-2 lg:col-span-1">
-                <label htmlFor="goal-title" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-title" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   Goal Name &amp; Purpose *
                 </label>
                 <input
@@ -414,7 +385,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="goal-category" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-category" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   What is it for?
                 </label>
                 <select
@@ -432,7 +403,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="goal-priority" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-priority" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   Priority Level
                 </label>
                 <select
@@ -448,7 +419,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="goal-target" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-target" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   Target Amount (INR) *
                 </label>
                 <input
@@ -464,7 +435,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="goal-current" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-current" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   Amount Already Saved (INR)
                 </label>
                 <input
@@ -478,7 +449,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="goal-date" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-date" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   Target Date *
                 </label>
                 <input
@@ -492,7 +463,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </div>
 
               <div>
-                <label htmlFor="goal-member" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                <label htmlFor="goal-member" className="mb-1 block text-xs font-medium text-[#91A49A]">
                   Who is this goal for?
                 </label>
                 <select
@@ -512,10 +483,10 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-2 pt-1">
-              <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">
+              <button type="submit" disabled={busy} className="btn-primary px-5 py-2 text-xs">
                 {busy ? 'Saving...' : editingGoalId ? 'Update Goal' : 'Save Goal'}
               </button>
-              <button type="button" onClick={() => resetGoalForm(true)} className="btn-secondary px-4 py-2.5 text-sm">
+              <button type="button" onClick={() => resetGoalForm(true)} className="btn-secondary px-4 py-2 text-xs">
                 Cancel
               </button>
             </div>
@@ -523,25 +494,21 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
         </div>
       )}
 
-      {/* 4. Active Savings Goals List */}
-      <section aria-label="Household savings goals" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-bold text-[#0B1F3A]">Your Goals ({goals.length})</h3>
-        </div>
-
+      {/* 4. 2-Column Goal Cards (My-ui.docx Page 5) */}
+      <section aria-label="Household savings goals" className="space-y-3">
         {goals.length === 0 ? (
           <div className="card-surface p-8 text-center">
-            <h4 className="text-base font-bold text-[#0B1F3A]">No savings goals added yet</h4>
-            <p className="mx-auto mt-1 max-w-md text-sm text-[#42546D]">
+            <h4 className="text-base font-semibold text-[#E7F0EA]">No savings goals added yet</h4>
+            <p className="mx-auto mt-1 max-w-md text-xs text-[#91A49A]">
               Create a goal for emergencies, school fees, festivals, or a planned home purchase to track monthly savings.
             </p>
-            <button type="button" onClick={openCreateGoal} className="btn-primary mt-4 inline-flex items-center gap-2 px-5 py-2.5 text-sm">
+            <button type="button" onClick={openCreateGoal} className="btn-primary mt-4 inline-flex items-center gap-2 px-5 py-2 text-xs">
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Create First Goal</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {goals.map((goal) => {
               const priorityInfo = PRIORITY_META[goal.priority];
               const ownerName = goal.member_id ? memberNameById.get(goal.member_id) : null;
@@ -555,40 +522,70 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                 : goal.recent_contributions.slice(0, 1);
 
               return (
-                <article key={goal.id} className="card-surface space-y-4 p-5 sm:p-6">
-                  {/* Card Header: Name, Purpose, Priority, Actions */}
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-lg font-bold text-[#0B1F3A]">{goal.title}</h4>
-                        <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${priorityInfo.badgeClass}`}>
-                          {priorityInfo.label}
-                        </span>
-                        {isCompleted && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2 py-0.5 text-[11px] font-semibold text-[#0F7A55]">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                            Goal Reached
+                <article key={goal.id} className="card-surface flex flex-col justify-between space-y-3.5 p-5">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="text-sm font-semibold text-[#E7F0EA]">{goal.title}</h4>
+                          <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${priorityInfo.badgeClass}`}>
+                            {priorityInfo.label}
                           </span>
-                        )}
+                          {isCompleted && (
+                            <span className="rounded bg-[#16C79A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#16C79A]">
+                              Reached
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#91A49A]">
+                          {ownerName || goal.category} ·{' '}
+                          <span className={isOverdue ? 'font-semibold text-[#E47777]' : 'text-[#91A49A]'}>
+                            {goal.plan.status_label}
+                          </span>
+                        </p>
                       </div>
 
-                      <p className="text-sm text-[#42546D]">
-                        {goal.category} · {ownerName || 'Shared Family Goal'}
-                      </p>
-
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#42546D]">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5 text-[#0B1F3A]" aria-hidden="true" />
-                          Target date: <strong className="text-[#0B1F3A]">{formatDateShort(goal.target_date)}</strong>
-                        </span>
-                        <span>· {goal.plan.months_remaining} month(s) left</span>
-                        <span className={isOverdue ? 'font-semibold text-[#B91C1C]' : 'font-medium text-[#0F7A55]'}>
-                          · {goal.plan.status_label}
-                        </span>
-                      </p>
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-[#16C79A]">
+                        {goal.plan.progress_percent}%
+                      </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                    {/* Slim Emerald Progress Bar */}
+                    <div
+                      role="progressbar"
+                      aria-valuenow={progressValue}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label={`${goal.title} savings progress`}
+                      className="h-1.5 w-full overflow-hidden rounded-full bg-[#172720]"
+                    >
+                      <div
+                        className="h-full rounded-full bg-[#16C79A] transition-all"
+                        style={{ width: `${progressValue}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
+                      <span className="text-[#91A49A]">
+                        <strong className="text-[#E7F0EA]">{formatInr(goal.current_amount)}</strong> saved
+                      </span>
+                      <span className="text-[#66796F]">of {formatInr(goal.target_amount)}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-[#1D2E26] pt-2.5 text-[11px] text-[#66796F]">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3" aria-hidden="true" />
+                        Target {formatDateShort(goal.target_date)}
+                      </span>
+                      <span className="tabular-nums text-[#91A49A]">
+                        {isCompleted ? 'Target reached' : `${formatInr(goal.plan.estimated_monthly_saving_needed)}/mo needed`}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Action Buttons & Inline Contribution Form */}
+                  <div className="space-y-3 border-t border-[#24372E] pt-3">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -596,190 +593,129 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                           setActiveContribGoalId(isContribOpen ? null : goal.id);
                         }}
                         aria-expanded={isContribOpen}
-                        className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
+                        className="btn-primary inline-flex items-center gap-1 px-3 py-1.5 text-xs"
                       >
-                        <PlusCircle className="h-4 w-4" aria-hidden="true" />
-                        <span>{isContribOpen ? 'Close Add Money' : 'Add Money'}</span>
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isContribOpen ? 'Close' : 'Add Money'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => startEditGoal(goal)}
-                        className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
+                        className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs"
                       >
-                        <Edit3 className="h-3.5 w-3.5 text-[#0B1F3A]" aria-hidden="true" />
+                        <Edit3 className="h-3.5 w-3.5 text-[#91A49A]" aria-hidden="true" />
                         <span>Edit</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setGoalToDelete(goal)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#24372E] bg-[#172720] px-2.5 py-1.5 text-xs font-medium text-[#E47777] hover:border-[#E47777]/50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Delete</span>
                       </button>
                     </div>
-                  </div>
 
-                  {/* Progress Bar & Percentage */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="font-medium text-[#42546D]">
-                        Progress toward {formatInr(goal.target_amount)}
-                      </span>
-                      <span className="font-bold tabular-nums text-[#0F7A55]">{goal.plan.progress_percent}%</span>
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-valuenow={progressValue}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={`${goal.title} savings progress`}
-                      className="h-3 w-full overflow-hidden rounded-full bg-[#DCE3EE]"
-                    >
-                      <div
-                        className="h-full rounded-full bg-[#0F7A55] transition-all"
-                        style={{ width: `${progressValue}%` }}
-                      />
-                    </div>
-                  </div>
+                    {isContribOpen && (
+                      <div className="card-subtle space-y-3 border-[#16C79A]/40 p-3.5">
+                        <p className="text-xs font-semibold text-[#E7F0EA]">Add savings to “{goal.title}”</p>
 
-                  {/* Clear 4-Metric Grid per Goal */}
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Saved</p>
-                      <p className="mt-0.5 text-base font-bold tabular-nums text-[#0F7A55]">
-                        {formatInr(goal.current_amount)}
-                      </p>
-                    </div>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <label htmlFor={`contrib-amt-${goal.id}`} className="mb-1 block text-[11px] font-medium text-[#91A49A]">
+                              Amount (INR) *
+                            </label>
+                            <input
+                              id={`contrib-amt-${goal.id}`}
+                              type="number"
+                              min="1"
+                              step="1"
+                              className="input-field"
+                              placeholder="e.g. 5000"
+                              value={contribInputs[goal.id] ?? ''}
+                              onChange={(e) => setContribInputs((prev) => ({ ...prev, [goal.id]: e.target.value }))}
+                            />
+                          </div>
 
-                    <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Still Needed</p>
-                      <p className="mt-0.5 text-base font-bold tabular-nums text-[#0B1F3A]">
-                        {formatInr(goal.plan.amount_remaining)}
-                      </p>
-                    </div>
+                          <div>
+                            <label htmlFor={`contrib-member-${goal.id}`} className="mb-1 block text-[11px] font-medium text-[#91A49A]">
+                              Contributed By
+                            </label>
+                            <select
+                              id={`contrib-member-${goal.id}`}
+                              className="input-field"
+                              value={contribMemberIds[goal.id] ?? ''}
+                              onChange={(e) => setContribMemberIds((prev) => ({ ...prev, [goal.id]: e.target.value }))}
+                            >
+                              <option value="">Household Shared</option>
+                              {members.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
 
-                    <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Target Amount</p>
-                      <p className="mt-0.5 text-base font-bold tabular-nums text-[#0B1F3A]">
-                        {formatInr(goal.target_amount)}
-                      </p>
-                    </div>
+                          <div>
+                            <label htmlFor={`contrib-note-${goal.id}`} className="mb-1 block text-[11px] font-medium text-[#91A49A]">
+                              Short Note (Optional)
+                            </label>
+                            <input
+                              id={`contrib-note-${goal.id}`}
+                              type="text"
+                              className="input-field"
+                              placeholder="e.g. Monthly transfer"
+                              value={contribNotes[goal.id] ?? ''}
+                              onChange={(e) => setContribNotes((prev) => ({ ...prev, [goal.id]: e.target.value }))}
+                            />
+                          </div>
 
-                    <div className="card-subtle p-3">
-                      <p className="text-xs text-[#42546D]">Save Monthly</p>
-                      <p className="mt-0.5 text-base font-bold tabular-nums text-[#0B1F3A]">
-                        {isCompleted ? '₹0/mo (Done)' : `${formatInr(goal.plan.estimated_monthly_saving_needed)}/mo`}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Guided Inline Contribution Drawer */}
-                  {isContribOpen && (
-                    <div className="rounded-xl border border-[#0F7A55]/35 bg-[#F7F9FC] p-4">
-                      <p className="text-sm font-bold text-[#0B1F3A]">Add savings to “{goal.title}”</p>
-
-                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
-                        <div className="sm:col-span-3">
-                          <label htmlFor={`contrib-amt-${goal.id}`} className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                            Amount (INR) *
-                          </label>
-                          <input
-                            id={`contrib-amt-${goal.id}`}
-                            type="number"
-                            min="1"
-                            step="1"
-                            className="input-field"
-                            placeholder="e.g. 5000"
-                            value={contribInputs[goal.id] ?? ''}
-                            onChange={(e) => setContribInputs((prev) => ({ ...prev, [goal.id]: e.target.value }))}
-                          />
-                        </div>
-
-                        <div className="sm:col-span-3">
-                          <label htmlFor={`contrib-member-${goal.id}`} className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                            Contributed By
-                          </label>
-                          <select
-                            id={`contrib-member-${goal.id}`}
-                            className="input-field"
-                            value={contribMemberIds[goal.id] ?? ''}
-                            onChange={(e) => setContribMemberIds((prev) => ({ ...prev, [goal.id]: e.target.value }))}
-                          >
-                            <option value="">Household Shared</option>
-                            {members.map((m) => (
-                              <option key={m.id} value={m.id}>
-                                {m.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="sm:col-span-4">
-                          <label htmlFor={`contrib-note-${goal.id}`} className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                            Short Note (Optional)
-                          </label>
-                          <input
-                            id={`contrib-note-${goal.id}`}
-                            type="text"
-                            className="input-field"
-                            placeholder="e.g. Monthly salary transfer"
-                            value={contribNotes[goal.id] ?? ''}
-                            onChange={(e) => setContribNotes((prev) => ({ ...prev, [goal.id]: e.target.value }))}
-                          />
-                        </div>
-
-                        <div className="flex items-end sm:col-span-2">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleCustomContribution(goal.id)}
-                            className="btn-primary w-full px-3 py-2 text-xs"
-                          >
-                            {busy ? 'Saving...' : 'Save Money'}
-                          </button>
+                          <div className="flex items-end">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleCustomContribution(goal.id)}
+                              className="btn-primary w-full px-3 py-2 text-xs"
+                            >
+                              {busy ? 'Saving...' : 'Save Money'}
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {/* Recent Contributions Log */}
-                  {goal.recent_contributions.length > 0 && (
-                    <div className="border-t border-[#DCE3EE] pt-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#42546D]">
-                        <span>Recent contributions ({goal.recent_contributions.length})</span>
-                        {goal.recent_contributions.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedHistoryIds((prev) => ({ ...prev, [goal.id]: !showAllContribs }))
-                            }
-                            className="inline-flex min-h-[32px] items-center gap-1 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-                          >
-                            <span>{showAllContribs ? 'Show latest only' : 'Show all'}</span>
-                            {showAllContribs ? (
-                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : (
-                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                          </button>
+                    {goal.recent_contributions.length > 0 && (
+                      <div className="border-t border-[#1D2E26] pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedHistoryIds((prev) => ({ ...prev, [goal.id]: !showAllContribs }))
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#91A49A] hover:text-[#16C79A]"
+                        >
+                          <span>Contribution history ({goal.recent_contributions.length})</span>
+                          {showAllContribs ? (
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                        {showAllContribs && (
+                          <ul className="mt-1.5 space-y-1 text-xs text-[#91A49A]">
+                            {visibleContribs.map((c) => (
+                              <li key={c.id}>
+                                <strong className="tabular-nums text-[#16C79A]">+{formatInr(c.amount)}</strong> on{' '}
+                                {formatDateShort(c.contribution_date)}
+                                {c.note ? ` — ${c.note}` : ''}
+                              </li>
+                            ))}
+                          </ul>
                         )}
                       </div>
-                      <ul className="mt-1.5 space-y-1 text-xs text-[#42546D]">
-                        {visibleContribs.map((c) => (
-                          <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
-                            <span>
-                              <strong className="tabular-nums text-[#0F7A55]">+{formatInr(c.amount)}</strong> on{' '}
-                              {formatDateShort(c.contribution_date)}
-                              {c.note ? ` — ${c.note}` : ''}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </article>
               );
             })}
@@ -787,32 +723,37 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
         )}
       </section>
 
-      {/* 5. Plain-Language Save-First vs. Buy on EMI Calculator */}
-      <section aria-label="Planned purchase affordability comparison" className="card-surface p-5 sm:p-6">
-        <div className="mb-5 flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
-              <Calculator className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                Save First vs. Buy on EMI
-              </h3>
-              <p className="text-sm text-[#42546D]">
-                Compare paying from savings against monthly EMI cost.
-              </p>
-            </div>
+      {/* 5. Collapsible Purchase Affordability & EMI Calculator (My-ui.docx Page 5) */}
+      <section aria-label="Planned purchase affordability comparison" className="card-surface p-5">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">
+              Purchase Affordability &amp; EMI Calculator
+            </h3>
+            <p className="text-xs text-[#91A49A]">
+              Compare saving first vs. taking a loan (current surplus: {formatInr(availableMonthlyBalance)}/mo)
+            </p>
           </div>
 
-          <div className="shrink-0 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-2 text-xs text-[#42546D]">
-            Money left / mo:{' '}
-            <strong className="tabular-nums text-[#0B1F3A]">{formatInr(availableMonthlyBalance)}</strong>
-          </div>
+          <button
+            type="button"
+            aria-expanded={showPurchaseCalc}
+            onClick={() => setShowPurchaseCalc((v) => !v)}
+            className="btn-secondary inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs"
+          >
+            <span>{showPurchaseCalc ? 'Hide calculator' : 'Open calculator'}</span>
+            {showPurchaseCalc ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
-        <form onSubmit={runAffordabilityAndEmi} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {(showPurchaseCalc || Boolean(affordabilityResult)) && (
+          <form onSubmit={runAffordabilityAndEmi} className="mt-5 grid grid-cols-1 gap-4 border-t border-[#24372E] pt-5 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label htmlFor="calc-item" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+            <label htmlFor="calc-item" className="mb-1 block text-xs font-medium text-[#91A49A]">
               Item You Plan to Buy
             </label>
             <input
@@ -824,7 +765,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div>
-            <label htmlFor="calc-price" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+            <label htmlFor="calc-price" className="mb-1 block text-xs font-medium text-[#91A49A]">
               Item Price (INR)
             </label>
             <input
@@ -838,7 +779,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div>
-            <label htmlFor="calc-cash" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+            <label htmlFor="calc-cash" className="mb-1 block text-xs font-medium text-[#91A49A]">
               Cash You Have Ready (INR)
             </label>
             <input
@@ -852,8 +793,8 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div>
-            <label htmlFor="calc-buffer" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Emergency Cushion to Keep (Months)
+            <label htmlFor="calc-buffer" className="mb-1 block text-xs font-medium text-[#91A49A]">
+              Emergency Cushion (Months)
             </label>
             <input
               id="calc-buffer"
@@ -867,8 +808,8 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div>
-            <label htmlFor="calc-goal-alloc" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Already Set Aside for Goals (INR/mo)
+            <label htmlFor="calc-goal-alloc" className="mb-1 block text-xs font-medium text-[#91A49A]">
+              Goal Savings (INR/mo)
             </label>
             <input
               id="calc-goal-alloc"
@@ -881,8 +822,8 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div>
-            <label htmlFor="calc-rate" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Loan Interest Rate (% per year)
+            <label htmlFor="calc-rate" className="mb-1 block text-xs font-medium text-[#91A49A]">
+              Loan Interest Rate (% p.a.)
             </label>
             <input
               id="calc-rate"
@@ -896,7 +837,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div>
-            <label htmlFor="calc-tenure" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+            <label htmlFor="calc-tenure" className="mb-1 block text-xs font-medium text-[#91A49A]">
               EMI Duration (Months)
             </label>
             <input
@@ -910,40 +851,41 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
           </div>
 
           <div className="flex items-end">
-            <button type="submit" disabled={busy} className="btn-navy w-full px-4 py-2.5 text-sm">
+            <button type="submit" disabled={busy} className="btn-primary w-full px-4 py-2 text-xs">
               {busy ? 'Calculating...' : 'Compare Options'}
             </button>
           </div>
-        </form>
+          </form>
+        )}
 
         {affordabilityResult && emiResult && (
-          <div className="mt-6 space-y-4 border-t border-[#DCE3EE] pt-5">
+          <div className="mt-6 space-y-4 border-t border-[#24372E] pt-5">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="card-subtle space-y-2.5 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-[#0B1F3A]">Option A: Save First &amp; Pay Full Price</h4>
+                  <h4 className="text-sm font-semibold text-[#E7F0EA]">Option A: Save First &amp; Pay Full Price</h4>
                   <span
-                    className={`rounded-md border px-2.5 py-0.5 text-xs font-semibold ${
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                       affordabilityResult.can_afford_outright
-                        ? 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]'
-                        : 'border-[#DCE3EE] bg-[#FFFFFF] text-[#42546D]'
+                        ? 'bg-[#16C79A]/15 text-[#16C79A]'
+                        : 'bg-[#121E19] text-[#91A49A]'
                     }`}
                   >
                     {affordabilityResult.can_afford_outright ? 'Affordable Now' : 'Save First'}
                   </span>
                 </div>
 
-                <p className="text-sm text-[#42546D]">
+                <p className="text-xs text-[#91A49A]">
                   Cash usable after keeping {bufferMonths} month(s) emergency cushion (
                   {formatInr(affordabilityResult.recommended_safety_buffer)}):{' '}
-                  <strong className="tabular-nums text-[#0B1F3A]">
+                  <strong className="tabular-nums text-[#E7F0EA]">
                     {formatInr(affordabilityResult.usable_cash_after_buffer)}
                   </strong>
                 </p>
 
-                <p className="text-sm text-[#42546D]">
+                <p className="text-xs text-[#91A49A]">
                   Extra money still needed:{' '}
-                  <strong className="tabular-nums text-[#0B1F3A]">
+                  <strong className="tabular-nums text-[#E7F0EA]">
                     {formatInr(affordabilityResult.shortfall_if_outright)}
                   </strong>
                   {affordabilityResult.months_to_save_first !== null &&
@@ -952,44 +894,44 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                     : ' · Monthly surplus after goals is too tight right now'}
                 </p>
 
-                <p className="text-sm font-semibold text-[#0F7A55] tabular-nums">
+                <p className="text-sm font-semibold text-[#16C79A] tabular-nums">
                   Total cost: {formatInr(affordabilityResult.purchase_price)} (₹0 loan interest)
                 </p>
               </div>
 
               <div className="card-subtle space-y-2.5 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-[#0B1F3A]">Option B: Loan / Monthly EMI ({emiResult.label})</h4>
-                  <span className="rounded-md border border-[#DCE3EE] bg-[#FFFFFF] px-2.5 py-0.5 text-xs font-semibold text-[#0B1F3A]">
+                  <h4 className="text-sm font-semibold text-[#E7F0EA]">Option B: Loan / Monthly EMI ({emiResult.label})</h4>
+                  <span className="rounded-full bg-[#D9B66F]/15 px-2.5 py-0.5 text-xs font-semibold text-[#D9B66F]">
                     Estimate
                   </span>
                 </div>
 
-                <p className="text-sm text-[#42546D]">
+                <p className="text-xs text-[#91A49A]">
                   Estimated monthly EMI:{' '}
-                  <strong className="tabular-nums text-[#0B1F3A]">
+                  <strong className="tabular-nums text-[#E7F0EA]">
                     {formatInr(emiResult.estimated_monthly_emi)}/mo
                   </strong>{' '}
                   for {emiResult.tenure_months} months
                 </p>
 
-                <p className="text-sm text-[#42546D]">
+                <p className="text-xs text-[#91A49A]">
                   Total paid back:{' '}
-                  <strong className="tabular-nums text-[#0B1F3A]">{formatInr(emiResult.total_repayment)}</strong>{' '}
+                  <strong className="tabular-nums text-[#E7F0EA]">{formatInr(emiResult.total_repayment)}</strong>{' '}
                   (includes{' '}
-                  <strong className="tabular-nums text-[#B91C1C]">
+                  <strong className="tabular-nums text-[#E47777]">
                     {formatInr(emiResult.total_interest)}
                   </strong>{' '}
                   extra in interest)
                 </p>
 
-                <p className="text-sm text-[#42546D]">
+                <p className="text-xs text-[#91A49A]">
                   Fits monthly budget after goals:{' '}
                   <strong
                     className={
                       affordabilityResult.emi_comparison.emi_fits_within_net_monthly_surplus
-                        ? 'text-[#0F7A55]'
-                        : 'text-[#B91C1C]'
+                        ? 'text-[#16C79A]'
+                        : 'text-[#E47777]'
                     }
                   >
                     {affordabilityResult.emi_comparison.emi_fits_within_net_monthly_surplus
@@ -1005,7 +947,7 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
                 type="button"
                 aria-expanded={showCompareDetails}
                 onClick={() => setShowCompareDetails((v) => !v)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-[#16C79A] hover:bg-[#172720]"
               >
                 <span>{showCompareDetails ? 'Hide formulas' : 'Show formulas'}</span>
                 {showCompareDetails ? (
@@ -1016,16 +958,16 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               </button>
 
               {showCompareDetails && (
-                <div className="mt-2 space-y-1.5 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-4 text-xs text-[#42546D]">
+                <div className="card-subtle mt-2 space-y-1.5 p-4 text-xs text-[#91A49A]">
                   <p>
-                    <strong className="text-[#0B1F3A]">Save-first calculation:</strong>{' '}
+                    <strong className="text-[#E7F0EA]">Save-first calculation:</strong>{' '}
                     {affordabilityResult.formula_breakdown}
                   </p>
                   <p>
-                    <strong className="text-[#0B1F3A]">EMI formula:</strong> {emiResult.formula}
+                    <strong className="text-[#E7F0EA]">EMI formula:</strong> {emiResult.formula}
                   </p>
                   <p>
-                    <strong className="text-[#0B1F3A]">Assumptions:</strong>{' '}
+                    <strong className="text-[#E7F0EA]">Assumptions:</strong>{' '}
                     {affordabilityResult.assumptions.join(' | ')}
                   </p>
                 </div>

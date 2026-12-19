@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   ChevronDown,
   Compass,
   LayoutDashboard,
   LineChart,
+  LogOut,
+  MessageSquare,
   PiggyBank,
   Settings,
   Target,
-  User,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -78,10 +80,12 @@ export function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('Home');
   const [scrollToForecast, setScrollToForecast] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [statusPopoverOpen, setStatusPopoverOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<'family' | 'settings' | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const statusPopoverRef = useRef<HTMLDivElement | null>(null);
   const floatingAiBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [serviceStatus, setServiceStatus] = useState<ServiceStatus | null>(null);
@@ -189,17 +193,21 @@ export function App() {
     };
   }, []);
 
-  // Accessible outside-click and Escape key handling for profile dropdown
+  // Accessible outside-click and Escape key handling for header dropdowns
   useEffect(() => {
-    if (!profileMenuOpen) return;
+    if (!profileMenuOpen && !statusPopoverOpen) return;
     const onPointerDown = (ev: MouseEvent) => {
       if (profileMenuRef.current && !profileMenuRef.current.contains(ev.target as Node)) {
         setProfileMenuOpen(false);
+      }
+      if (statusPopoverRef.current && !statusPopoverRef.current.contains(ev.target as Node)) {
+        setStatusPopoverOpen(false);
       }
     };
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         setProfileMenuOpen(false);
+        setStatusPopoverOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -208,7 +216,7 @@ export function App() {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [profileMenuOpen]);
+  }, [profileMenuOpen, statusPopoverOpen]);
 
   useEffect(() => {
     let active = true;
@@ -409,36 +417,37 @@ export function App() {
   };
 
   const activeSession = unifiedAnalysis?.session || analysisSessions.find((s) => s.is_active) || null;
+  const currentTabMeta = MAIN_TAB_CONFIG.find((item) => item.tab === activeTab) || MAIN_TAB_CONFIG[0];
 
   if (needsAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F9FC] p-4">
+      <div className="flex min-h-screen items-center justify-center bg-[#080F0D] p-4">
         <div className="card-surface w-full max-w-md space-y-4 p-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0F7A55] text-sm font-bold text-[#FFFFFF]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#16C79A]/40 bg-[#16C79A]/15 text-sm font-bold text-[#16C79A]">
               SW
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[#0B1F3A]">SpendWise AI</h1>
-              <p className="text-sm text-[#42546D]">Household Finance Workspace</p>
+              <h1 className="text-lg font-bold text-[#E7F0EA]">SpendWise AI</h1>
+              <p className="text-xs text-[#91A49A]">Household Finance Workspace</p>
             </div>
           </div>
-          <p className="text-sm text-[#42546D]">
+          <p className="text-xs text-[#91A49A]">
             Sign in with your Supabase household account. We never collect Aadhaar, PAN, UPI PINs, or card numbers.
           </p>
           {error && (
-            <div role="alert" className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] p-3 text-sm text-[#B91C1C]">
+            <div role="alert" className="rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 p-3 text-xs text-[#E47777]">
               {error}
             </div>
           )}
           {authMsg && (
-            <div role="status" className="rounded-lg border border-[#0F7A55] bg-[#FFFFFF] p-3 text-sm text-[#0F7A55]">
+            <div role="status" className="rounded-lg border border-[#16C79A]/40 bg-[#16C79A]/10 p-3 text-xs text-[#16C79A]">
               {authMsg}
             </div>
           )}
           <form onSubmit={handleSupabaseAuth} className="space-y-3">
             <div>
-              <label htmlFor="auth-email" className="mb-1 block text-sm font-medium text-[#0B1F3A]">
+              <label htmlFor="auth-email" className="mb-1 block text-xs font-medium text-[#91A49A]">
                 Email address
               </label>
               <input
@@ -452,7 +461,7 @@ export function App() {
               />
             </div>
             <div>
-              <label htmlFor="auth-password" className="mb-1 block text-sm font-medium text-[#0B1F3A]">
+              <label htmlFor="auth-password" className="mb-1 block text-xs font-medium text-[#91A49A]">
                 Password
               </label>
               <input
@@ -465,14 +474,14 @@ export function App() {
                 onChange={(e) => setAuthPassword(e.target.value)}
               />
             </div>
-            <button type="submit" className="btn-primary w-full py-2.5 text-base">
+            <button type="submit" className="btn-primary w-full py-2.5 text-sm">
               {authMode === 'signin' ? 'Sign In' : 'Create Account'}
             </button>
           </form>
           <button
             type="button"
             onClick={() => setAuthMode(authMode === 'signin' ? 'signup' : 'signin')}
-            className="min-h-[44px] text-sm font-semibold text-[#0F7A55] underline"
+            className="text-xs font-semibold text-[#16C79A] hover:underline"
           >
             {authMode === 'signin' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
           </button>
@@ -481,91 +490,47 @@ export function App() {
     );
   }
 
+  const userInitial = (profile?.display_name || household?.name || 'S').trim().charAt(0).toUpperCase();
+  const displayHouseholdShort = (household?.name || 'Sharma Family Household').replace(/\s*\(Demo\)/gi, '');
+  const todayFormatted = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+    .format(new Date())
+    .toUpperCase();
+  const headerViewTitle = activeTab === 'Home' ? 'Overview' : currentTabMeta.tab;
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F9FC] text-[#0B1F3A]">
-      {/* Unified Top Header + Horizontal Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-[#DCE3EE] bg-[#FFFFFF]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-          {/* Brand Logo & Application Name */}
+    <div className="min-h-screen bg-[#080F0D] text-[#E7F0EA]">
+      {/* Desktop Left Sidebar — Dark Forest Fixed Navigation */}
+      <aside
+        aria-label="Workspace sidebar"
+        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-screen lg:w-60 lg:flex-col lg:border-r lg:border-[#24372E] lg:bg-[#0B1411]"
+      >
+        {/* Top Brand Logo */}
+        <div className="shrink-0 border-b border-[#24372E] px-4 py-3.5">
           <button
             type="button"
             onClick={() => setActiveTab('Home')}
-            className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-lg text-left"
-            aria-label="Go to SpendWise AI Home"
+            className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[#121E19]"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55] text-xs font-bold text-[#FFFFFF]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#16C79A]/40 bg-[#16C79A]/15 text-xs font-bold text-[#16C79A]">
               SW
             </div>
-            <div>
-              <span className="block text-base font-bold leading-tight text-[#0B1F3A] sm:text-lg">SpendWise AI</span>
-              <span className="hidden text-xs leading-tight text-[#42546D] sm:block">Household Finance</span>
+            <div className="min-w-0">
+              <span className="block truncate text-sm font-bold tracking-tight text-[#E7F0EA]">SpendWise</span>
+              <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-[#66796F]">
+                Household AI
+              </span>
             </div>
           </button>
-
-          {/* Right Controls: User Profile Dropdown (with compact status inside menu) */}
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="relative" ref={profileMenuRef}>
-              <button
-                type="button"
-                onClick={() => setProfileMenuOpen((v) => !v)}
-                className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-2 text-xs sm:gap-2 sm:px-3 sm:text-sm"
-                aria-expanded={profileMenuOpen}
-                aria-haspopup="menu"
-                aria-label="Open profile menu"
-              >
-                <User className="h-4 w-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />
-                <span className="max-w-[110px] truncate sm:max-w-[180px]">{profile?.display_name || 'Profile'}</span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#42546D]" aria-hidden="true" />
-              </button>
-
-              {profileMenuOpen && (
-                <div role="menu" className="card-surface absolute right-0 mt-2 w-64 p-1.5 shadow-lg">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      setProfileModal('family');
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
-                  >
-                    <Users className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-                    Family Profile
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      setProfileModal('settings');
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
-                  >
-                    <Settings className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-                    Settings &amp; Privacy
-                  </button>
-
-                  {serviceStatus && (
-                    <div className="mt-1.5 border-t border-[#DCE3EE] px-3 py-2 text-[11px] leading-relaxed text-[#42546D]">
-                      {(serviceStatus.demo_mode || !serviceStatus.gemini_configured) && (
-                        <p>{serviceStatus.message}</p>
-                      )}
-                      <p className="mt-0.5">Market feeds: Not connected</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
         </div>
 
-        {/* Horizontal Primary Navigation (Tablet & Desktop >= 640px) */}
-        <nav
-          aria-label="Main navigation"
-          className="no-scrollbar hidden border-t border-[#DCE3EE] bg-[#FFFFFF] sm:block"
-        >
-          <div className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8">
-            {MAIN_TAB_CONFIG.map(({ tab }) => {
+        {/* Primary Navigation Links */}
+        <div className="flex-1 overflow-y-auto px-3 py-4">
+          <nav aria-label="Main navigation" className="space-y-1">
+            {MAIN_TAB_CONFIG.map(({ tab, icon: Icon }) => {
               const active = activeTab === tab;
               return (
                 <button
@@ -573,23 +538,228 @@ export function App() {
                   type="button"
                   onClick={() => setActiveTab(tab)}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm transition-colors ${
+                  className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
                     active
-                      ? 'border-[#0F7A55] bg-[#0F7A55]/[0.04] font-semibold text-[#0F7A55]'
-                      : 'border-transparent font-medium text-[#42546D] hover:bg-[#F7F9FC] hover:text-[#0B1F3A]'
+                      ? 'border border-[#1F3D31] bg-[#142921] font-semibold text-[#16C79A]'
+                      : 'border border-transparent text-[#91A49A] hover:bg-[#121E19] hover:text-[#E7F0EA]'
                   }`}
                 >
-                  {tab}
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-[#16C79A]' : 'text-[#66796F]'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{tab}</span>
                 </button>
               );
             })}
-          </div>
-        </nav>
-      </header>
+          </nav>
+        </div>
 
-      {/* Main Content Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Compact Active Dataset Bar */}
+        {/* Anchored Bottom Utilities & Household Pill */}
+        <div className="mt-auto shrink-0 space-y-2 border-t border-[#24372E] bg-[#0B1411] px-3 py-3.5">
+          <div className="rounded-lg border border-[#1D2E26] bg-[#121E19] px-3 py-2.5">
+            <p className="text-[11px] font-semibold text-[#16C79A]">Smarter Finances</p>
+            <p className="text-[11px] text-[#66796F]">For Your Household</p>
+          </div>
+
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => setProfileModal('settings')}
+              className="flex min-h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-left text-xs font-medium text-[#91A49A] transition-colors hover:bg-[#121E19] hover:text-[#E7F0EA]"
+            >
+              <Settings className="h-3.5 w-3.5 shrink-0 text-[#66796F]" aria-hidden="true" />
+              <span>Settings</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="flex min-h-[34px] w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-left text-xs font-medium text-[#91A49A] transition-colors hover:bg-[#121E19] hover:text-[#E7F0EA]"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0 text-[#66796F]" aria-hidden="true" />
+              <span>{serviceStatus?.demo_mode ? 'Reset Demo' : 'Logout'}</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setProfileModal('family')}
+            className="flex w-full items-center gap-2.5 rounded-lg border border-[#24372E] bg-[#121E19] px-2.5 py-2 text-left transition-colors hover:border-[#314B3F] hover:bg-[#172720]"
+          >
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#16C79A]/20 text-[10px] font-bold text-[#16C79A]">
+              {displayHouseholdShort.charAt(0).toUpperCase()}
+            </div>
+            <p className="truncate text-xs font-medium text-[#E7F0EA]">{displayHouseholdShort}</p>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Wrapper */}
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-60">
+        {/* Top Application Header Row */}
+        <header className="sticky top-0 z-30 w-full border-b border-[#24372E] bg-[#0B1411]">
+          <div className="flex h-14 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-7">
+            <div className="flex min-w-0 items-center gap-3">
+              {/* Mobile/Tablet Brand Mark */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('Home')}
+                className="flex min-h-[36px] shrink-0 items-center gap-2 lg:hidden"
+                aria-label="Go to SpendWise AI Home"
+              >
+                <div className="flex h-7 w-7 items-center justify-center rounded-full border border-[#16C79A]/40 bg-[#16C79A]/15 text-[11px] font-bold text-[#16C79A]">
+                  SW
+                </div>
+                <span className="text-sm font-bold text-[#E7F0EA] sm:hidden">SpendWise</span>
+              </button>
+
+              <div className="hidden min-w-0 sm:block">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-[#66796F]">{todayFormatted}</p>
+                <h1 className="truncate text-sm font-semibold tracking-tight text-[#E7F0EA]">
+                  {headerViewTitle}
+                </h1>
+              </div>
+            </div>
+
+            {/* Right Controls */}
+            <div className="flex shrink-0 items-center gap-2">
+              {serviceStatus?.demo_mode && (
+                <span className="hidden items-center gap-1.5 rounded-full border border-[#24372E] bg-[#121E19] px-2.5 py-1 text-[11px] font-medium text-[#D9B66F] md:inline-flex">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#D9B66F]" aria-hidden="true" />
+                  Demo Mode
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setChatOpen(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#24372E] bg-[#121E19] px-2.5 text-xs font-medium text-[#91A49A] transition-colors hover:border-[#16C79A]/40 hover:text-[#16C79A]"
+              >
+                <MessageSquare className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+                <span className="hidden sm:inline">Ask AI</span>
+              </button>
+
+              {/* Status Bell */}
+              <div className="relative" ref={statusPopoverRef}>
+                <button
+                  type="button"
+                  onClick={() => setStatusPopoverOpen((v) => !v)}
+                  aria-expanded={statusPopoverOpen}
+                  aria-label="View status and notices"
+                  className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-[#24372E] bg-[#121E19] text-[#91A49A] transition-colors hover:bg-[#172720] hover:text-[#E7F0EA]"
+                >
+                  <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span
+                    className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ${
+                      serviceStatus?.demo_mode ? 'bg-[#D9B66F]' : 'bg-[#16C79A]'
+                    }`}
+                  />
+                </button>
+
+                {statusPopoverOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Workspace status"
+                    className="card-surface absolute right-0 mt-2 w-72 space-y-2 p-3.5 text-xs shadow-xl"
+                  >
+                    <p className="font-semibold text-[#E7F0EA]">
+                      {serviceStatus?.demo_mode ? 'Local Demo Mode' : 'Connected Mode'}
+                    </p>
+                    <p className="text-[#91A49A]">
+                      {serviceStatus?.message || 'Workspace connected.'}
+                    </p>
+                    <div className="flex items-center justify-between border-t border-[#24372E] pt-2 text-[11px] text-[#66796F]">
+                      <span>Market feeds: Not connected</span>
+                      <span className="text-[#16C79A]">
+                        Gemini: {serviceStatus?.gemini_configured ? 'Active' : 'Fallback'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="relative" ref={profileMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((v) => !v)}
+                  className="inline-flex h-8 items-center gap-2 rounded-full border border-[#24372E] bg-[#121E19] pl-1 pr-2.5 text-left transition-colors hover:bg-[#172720]"
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  aria-label="Open profile menu"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#16C79A]/20 text-[11px] font-bold text-[#16C79A]">
+                    {userInitial}
+                  </span>
+                  <span className="hidden max-w-[130px] truncate text-xs font-medium text-[#E7F0EA] sm:block">
+                    {profile?.display_name || 'Profile'}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#66796F]" aria-hidden="true" />
+                </button>
+
+                {profileMenuOpen && (
+                  <div
+                    role="menu"
+                    className="card-surface absolute right-0 mt-2 w-56 p-1.5 shadow-xl"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setProfileModal('family');
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#E7F0EA] hover:bg-[#172720]"
+                    >
+                      <Users className="h-4 w-4 text-[#16C79A]" aria-hidden="true" />
+                      Family Profile
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setProfileModal('settings');
+                      }}
+                      className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#E7F0EA] hover:bg-[#172720]"
+                    >
+                      <Settings className="h-4 w-4 text-[#91A49A]" aria-hidden="true" />
+                      Settings &amp; Privacy
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Tablet Compact Top Navigation Strip (640px - 1023px) */}
+          <nav
+            aria-label="Tablet navigation"
+            className="hidden border-t border-[#24372E] bg-[#0B1411] px-4 py-1.5 sm:flex sm:gap-1.5 sm:overflow-x-auto lg:hidden"
+          >
+            {MAIN_TAB_CONFIG.map(({ tab, icon: Icon }) => {
+              const active = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'border border-[#1F3D31] bg-[#142921] text-[#16C79A]'
+                      : 'text-[#91A49A] hover:bg-[#121E19] hover:text-[#E7F0EA]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tab}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </header>
+
+        {/* Active Dataset / Session & Input Selector Bar */}
         {household && (
           <AnalysisSessionBar
             sessions={analysisSessions}
@@ -602,18 +772,18 @@ export function App() {
         )}
 
         {/* Main Content */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-24 sm:px-6 sm:pb-10 lg:px-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-28 sm:px-6 sm:pb-24 lg:px-7">
           {error && (
             <div
               role="alert"
-              className="mb-4 rounded-lg border border-[#B91C1C] bg-[#FFFFFF] px-4 py-3 text-sm text-[#B91C1C]"
+              className="mb-4 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-sm text-[#E47777]"
             >
               {error}
             </div>
           )}
 
           {loading ? (
-            <div className="card-surface p-8 text-center text-base text-[#0B1F3A]">Loading SpendWise AI...</div>
+            <div className="card-surface p-8 text-center text-sm text-[#91A49A]">Loading SpendWise AI...</div>
           ) : (
             household && (
               <>
@@ -675,7 +845,7 @@ export function App() {
       {/* Mobile Compact Bottom Navigation Bar (< 640px) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#DCE3EE] bg-[#FFFFFF] sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#24372E] bg-[#0B1411] sm:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         {MAIN_TAB_CONFIG.map(({ tab, shortLabel, icon: Icon }) => {
@@ -688,11 +858,11 @@ export function App() {
               aria-label={tab}
               aria-current={active ? 'page' : undefined}
               className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold transition-colors ${
-                active ? 'text-[#0F7A55]' : 'text-[#42546D]'
+                active ? 'text-[#16C79A]' : 'text-[#66796F]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate max-w-full">{shortLabel}</span>
+              <span className="max-w-full truncate">{shortLabel}</span>
             </button>
           );
         })}

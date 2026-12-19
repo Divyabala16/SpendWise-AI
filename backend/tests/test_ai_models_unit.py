@@ -390,7 +390,15 @@ def test_chronos_load_failure_is_logged_and_handled_without_fake_forecast(tmp_pa
     try:
         chat = ChatService(settings=settings, repo=repo, gemini_client_factory=lambda _k: SimpleNamespace(models=FakeModels()))
         user = UserContext(user_id=DEMO_USER_ID, display_name="Ananya", is_demo_user=True)
-        resp = chat.send_message(DEMO_HOUSEHOLD_ID, user, "Give me a 12-month forecast.")
+        # Rulebook R10 executes deterministically without faking numbers
+        resp_rb = chat.send_message(DEMO_HOUSEHOLD_ID, user, "Give me a 12-month forecast.")
+        assert resp_rb.gemini_active is False
+        assert resp_rb.decision_metadata is not None and "R10" in resp_rb.decision_metadata.matched_rule_ids
+        assert "run_chronos_household_forecast" in resp_rb.tool_calls_used
+        assert "unavailable" in resp_rb.reply.lower()
+
+        # Hybrid Decision B invokes Gemini with tools and also sees model_unavailable honestly
+        resp = chat.send_message(DEMO_HOUSEHOLD_ID, user, "Give me a 12-month forecast and explain Sovereign Gold Bond taxation.")
         assert resp.gemini_active is True
         assert "run_chronos_household_forecast" in resp.tool_calls_used
         assert "unavailable" in resp.reply.lower()

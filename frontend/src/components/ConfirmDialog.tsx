@@ -33,28 +33,30 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/65 backdrop-blur-[2px] p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) onCancel();
       }}
     >
-      <div className="card-surface w-full max-w-md p-6 shadow-lg" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="card-surface w-full max-w-md p-6 shadow-2xl" role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 text-[#B91C1C]">
-            <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <h3 className="text-base font-bold text-[#0B1F3A]">{title}</h3>
+          <div className="flex items-center gap-2.5 text-[#E47777]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E47777]/30 bg-[#E47777]/15">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            </div>
+            <h3 className="text-base font-bold text-[#E7F0EA]">{title}</h3>
           </div>
           <button
             type="button"
             onClick={onCancel}
             disabled={loading}
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#0B1F3A] hover:bg-[#F7F9FC]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#91A49A] hover:bg-[#172720] hover:text-[#E7F0EA]"
             aria-label="Close confirmation"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="mt-3 text-sm text-[#42546D]">{message}</p>
+        <p className="mt-3 text-sm text-[#91A49A]">{message}</p>
         <div className="mt-6 flex justify-end gap-3">
           <button type="button" onClick={onCancel} className="btn-secondary px-4 py-2 text-sm" disabled={loading}>
             Cancel
@@ -63,7 +65,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className="min-h-[44px] rounded-lg bg-[#B91C1C] px-4 py-2 text-sm font-semibold text-[#FFFFFF] hover:opacity-90 disabled:opacity-50"
+            className="min-h-[38px] rounded-lg bg-[#E47777] px-4 py-2 text-sm font-semibold text-[#080F0D] hover:bg-[#D56565] disabled:opacity-50"
           >
             {loading ? 'Deleting...' : confirmLabel}
           </button>

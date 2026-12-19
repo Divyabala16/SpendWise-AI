@@ -1,0 +1,299 @@
+{
+  "version": "1.0",
+  "title": "SpendWise AI Financial Chatbot Rulebook",
+  "pdf_filename": "SpendWise_AI_Financial_Chatbot_Rulebook.pdf",
+  "priority_order": [
+    "PRIVACY_SAFETY_ACCESS",
+    "SITUATION_IDENTIFICATION",
+    "EXACT_RULE_MATCH",
+    "PARTIAL_MATCH",
+    "GEMINI_FALLBACK",
+    "SAFE_FAILURE"
+  ],
+  "decision_outcomes": {
+    "A": {
+      "code": "RULEBOOK",
+      "label": "Rulebook Decision",
+      "description": "Handled by verified SpendWise rulebook logic and deterministic household calculations."
+    },
+    "B": {
+      "code": "PARTIAL",
+      "label": "Rulebook + Gemini Hybrid",
+      "description": "Core household data handled by the rulebook; uncovered general concepts or phrasing handled with Gemini and verified tools."
+    },
+    "C": {
+      "code": "GEMINI_FALLBACK",
+      "label": "Gemini Fallback",
+      "description": "Unrecognized or outside-rulebook financial topic answered through privacy-filtered Gemini fallback."
+    },
+    "D": {
+      "code": "CURRENT_INFO",
+      "label": "Current Info Search",
+      "description": "Current market, scheme, or regulatory fact verified via enabled official search grounding."
+    },
+    "E": {
+      "code": "SEARCH_UNAVAILABLE",
+      "label": "Search Unavailable Safe Reply",
+      "description": "Live online rates/news verification is not available; official portal references and cautious guidance provided without guessing."
+    },
+    "F": {
+      "code": "SENSITIVE_DATA_PROTECTION",
+      "label": "Sensitive Data Protection",
+      "description": "Sensitive PII, credentials, unauthorized household data, or private records blocked from external transmission and disclosure."
+    }
+  },
+  "defaults": {
+    "high_spending_increase_pct": 20.0,
+    "high_spending_min_delta_inr": 1000.0,
+    "emergency_fund_target_months_min": 3,
+    "emergency_fund_target_months_recommended": 6,
+    "high_emi_to_income_pct": 40.0
+  },
+  "trusted_sources": [
+    {
+      "name": "SEBI Investor Education",
+      "url": "https://investor.sebi.gov.in/",
+      "scope": "Financial literacy, mutual funds, securities awareness, and risk cautions"
+    },
+    {
+      "name": "SEBI Registered Investment Advisers",
+      "url": "https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognisedFpi=yes&intmId=13",
+      "scope": "Authorized personalized investment adviser directory"
+    },
+    {
+      "name": "RBI Financial Education & Sachet",
+      "url": "https://sachet.rbi.org.in/",
+      "scope": "RBI consumer protection, unauthorized deposit/fraud alerts, banking rules"
+    },
+    {
+      "name": "myScheme Government Portal",
+      "url": "https://www.myscheme.gov.in/",
+      "scope": "Central and state government welfare and benefit schemes"
+    },
+    {
+      "name": "National Cyber Crime Reporting Portal",
+      "url": "https://cybercrime.gov.in/",
+      "scope": "Reporting financial fraud, phishing, and scam attempts (Helpline 1930)"
+    }
+  ],
+  "proactive_opportunities": [
+    {
+      "id": "OPP1_CASHFLOW",
+      "title": "Understand Income vs Spending",
+      "prompt": "Explain my monthly income, expenses, and how much surplus is left",
+      "reason": "Clear monthly cash-flow breakdown"
+    },
+    {
+      "id": "OPP2_EMERGENCY",
+      "title": "Check Emergency Savings Buffer",
+      "prompt": "What is an emergency fund and how should our household build one?",
+      "reason": "Prepare for unexpected medical or family expenses"
+    },
+    {
+      "id": "OPP3_SCHEMES",
+      "title": "Explore Government Benefits",
+      "prompt": "Which official Indian government schemes might my household qualify for?",
+      "reason": "Discover relevant central and state welfare support"
+    },
+    {
+      "id": "OPP4_LOAN_EMI",
+      "title": "Review Loan & EMI Impact",
+      "prompt": "How heavy are our loan EMIs compared to our monthly income?",
+      "reason": "Check monthly repayment pressure safely"
+    },
+    {
+      "id": "OPP5_FORECAST",
+      "title": "See Future Financial Outlook",
+      "prompt": "Show our household financial forecast for the next 12 months",
+      "reason": "View projected income, expenses, and uncertainty range"
+    },
+    {
+      "id": "OPP6_BEGINNER_GUIDE",
+      "title": "Starter Topics for Beginners",
+      "prompt": "I am new to managing family finances. Where should we start?",
+      "reason": "Simple step-by-step household money checklist"
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "R01",
+      "name": "First-Time User / Unsure Where to Start",
+      "situation": "User sends vague greetings, asks what the bot can do, says they are a beginner, or does not know what to check first.",
+      "action_label": "GUIDE",
+      "default_decision": "A",
+      "required_information": ["active_session_summary"],
+      "required_action": "Provide a brief plain-language snapshot of the active household dataset and offer beginner starter options (budgeting, emergency savings, goals, loans, government schemes, forecast).",
+      "safety_restrictions": ["Use simple non-jargon wording.", "Never pressure the user."],
+      "missing_data_behavior": "Guide the user to enter household income and expenses in Money or upload a CSV dataset.",
+      "fallback_behavior": "Deterministic onboarding guidance without Gemini fallback."
+    },
+    {
+      "rule_id": "R02",
+      "name": "Expenses Exceed Income / Cash-Flow Deficit",
+      "situation": "User asks about monthly cash flow, deficit, why money runs out, or overspending.",
+      "action_label": "ALERT",
+      "default_decision": "A",
+      "required_information": ["confirmed_income", "recorded_expenses", "total_commitments", "available_balance", "overdue_bills"],
+      "required_action": "Show exact verified income, expenses, commitments, and surplus/shortfall without double-counting bills/EMIs; highlight top spending categories and overdue/upcoming bills, suggesting discretionary reductions first.",
+      "safety_restrictions": ["Do not shame user.", "Do not suggest high-interest credit/debt to cover shortfalls."],
+      "missing_data_behavior": "Explain cleanly when no transactions/commitments are recorded yet.",
+      "fallback_behavior": "Deterministic cashflow alert/summary."
+    },
+    {
+      "rule_id": "R03",
+      "name": "High Category Spending Spike",
+      "situation": "User asks why expenses jumped, which spending category increased sharply, or checks recent spending increases.",
+      "action_label": "WARN",
+      "default_decision": "A",
+      "required_information": ["monthly_category_history", "high_spending_increase_pct"],
+      "required_action": "Compare recent month category spending against prior historical baseline using configurable threshold (default 20%). Flag categories above threshold with exact INR and percentage difference.",
+      "safety_restrictions": ["Never invent comparison percentages.", "State clearly if <2 months of category history exist."],
+      "missing_data_behavior": "State honestly when historical monthly category comparison data is insufficient.",
+      "fallback_behavior": "Deterministic spending comparison or honest insufficient-history note."
+    },
+    {
+      "rule_id": "R04",
+      "name": "Low Savings / Behind on Goals",
+      "situation": "User asks why savings are low, how to save more each month, or how much room is available for saving.",
+      "action_label": "SUGGEST",
+      "default_decision": "A",
+      "required_information": ["available_balance", "category_breakdown", "goals_overview"],
+      "required_action": "Use actual available balance and discretionary expense categories to suggest practical small savings adjustments without imposing arbitrary percentage quotas.",
+      "safety_restrictions": ["Never promise guaranteed savings outcomes or prescribe rigid arbitrary % splits."],
+      "missing_data_behavior": "State clearly if household ledger data is empty and invite adding entries.",
+      "fallback_behavior": "Deterministic surplus and expense-reduction guidance."
+    },
+    {
+      "rule_id": "R05",
+      "name": "No Emergency Fund / Emergency Readiness",
+      "situation": "User asks what an emergency fund is, how much emergency savings they need, or whether they have enough emergency buffer.",
+      "action_label": "EDUCATE",
+      "default_decision": "A",
+      "required_information": ["monthly_essential_or_total_outflow", "recorded_emergency_goals"],
+      "required_action": "Explain emergency funds in plain terms (3 to 6 months of essential household expenses kept safe and liquid). Compare against recorded emergency savings goals while explicitly noting SpendWise cannot see unrecorded bank savings.",
+      "safety_restrictions": ["Never assume user has zero savings outside SpendWise.", "Never recommend volatile/risky products for emergency cash."],
+      "missing_data_behavior": "Explain the 3-6 month emergency concept first, then offer to calculate exact target once monthly expenses are recorded.",
+      "fallback_behavior": "Deterministic beginner education + authorized buffer check."
+    },
+    {
+      "rule_id": "R06",
+      "name": "High Loan / EMI Burden",
+      "situation": "User asks about existing EMIs, debt pressure, total loans, or calculating EMI for a loan.",
+      "action_label": "WARN",
+      "default_decision": "A",
+      "required_information": ["confirmed_income", "total_monthly_emi", "loan_parameters_if_estimating"],
+      "required_action": "Show active loan EMIs as share of income; if user requests an EMI calculation with principal/rate/tenure, run reducing-balance calculator and show save-first comparison. If estimate parameters are missing, ask concisely via R14.",
+      "safety_restrictions": ["Include illustrative EMI disclaimer.", "Do not promote predatory or unverified lending."],
+      "missing_data_behavior": "Trigger R14 when loan principal, interest rate, or tenure are needed for a calculation.",
+      "fallback_behavior": "Deterministic EMI analysis and calculator."
+    },
+    {
+      "rule_id": "R07",
+      "name": "Goal Planning & Progress",
+      "situation": "User asks about household savings goals, target progress, remaining amount, or required monthly savings for a goal.",
+      "action_label": "GUIDE",
+      "default_decision": "A",
+      "required_information": ["goals_list_or_new_goal_inputs", "available_balance"],
+      "required_action": "Report target amount, saved amount, remaining gap, progress %, and monthly saving required for active goals, or compute a plan for a user's proposed target amount and date/months.",
+      "safety_restrictions": ["Never guarantee goal completion dates.", "Ask via R14 if planning a new goal without target amount or timeframe."],
+      "missing_data_behavior": "Invite creating a goal or ask target amount and target timeframe.",
+      "fallback_behavior": "Deterministic goal calculation summary."
+    },
+    {
+      "rule_id": "R08",
+      "name": "Investment Questions (Education & Risk)",
+      "situation": "User asks about FDs, PPF, NPS, Mutual Funds, SIPs, debt vs equity, Sovereign Gold, or general investment options.",
+      "action_label": "EDUCATE",
+      "default_decision": "A",
+      "required_information": ["investment_comparisons", "official_sebi_rbi_sources"],
+      "required_action": "Explain general options, risk vs return trade-offs, liquidity/lock-in, and diversification in simple language. Include SEBI disclaimer and direct personalized allocation questions to a SEBI-registered Investment Adviser.",
+      "safety_restrictions": ["No stock tips.", "No guaranteed return claims.", "Trigger Decision D/E if live interest rates or NAVs are requested."],
+      "missing_data_behavior": "Explain general risk/liquidity principles cleanly.",
+      "fallback_behavior": "Deterministic investment comparison + SEBI sources, or Partial Match (B) for hybrid queries."
+    },
+    {
+      "rule_id": "R09",
+      "name": "Government Schemes & Benefits Screening",
+      "situation": "User asks about government schemes, welfare benefits, subsidies, Ayushman Bharat, Sukanya Samriddhi, SCSS, APY, or PMAY.",
+      "action_label": "CHECK",
+      "default_decision": "A",
+      "required_information": ["household_non_sensitive_profile", "official_scheme_directory"],
+      "required_action": "Screen schemes safely using May qualify / More information needed / Verify with official authority labels and myScheme/ministry links.",
+      "safety_restrictions": ["Never guarantee benefit approval.", "Never request Aadhaar, PAN, bank account numbers, or documents in chat.", "Trigger Decision D/E if latest scheme notifications/live rates requested."],
+      "missing_data_behavior": "Ask only non-sensitive eligibility context (e.g., age group, rural/urban, housing or girl-child status).",
+      "fallback_behavior": "Deterministic official scheme screening."
+    },
+    {
+      "rule_id": "R10",
+      "name": "Forecast / Future Cashflow & Scenarios",
+      "situation": "User asks for multi-month financial forecast, future savings trajectory, or 5-year projection.",
+      "action_label": "EXPLAIN",
+      "default_decision": "A",
+      "required_information": ["active_session_forecast"],
+      "required_action": "Run Chronos-Bolt household forecast on active dataset; show projected income, expenses, surplus, and plain-language lower/central/upper uncertainty band (p10/p50/p90).",
+      "safety_restrictions": ["Never present statistical forecasts as guarantees.", "If history is insufficient, state clearly rather than inventing projections."],
+      "missing_data_behavior": "Explain minimum history requirement and direct user to record more months or view Insights.",
+      "fallback_behavior": "Deterministic Chronos-Bolt forecast summary."
+    },
+    {
+      "rule_id": "R11",
+      "name": "Planned Purchase / Affordability Check",
+      "situation": "User asks whether they can afford to buy a specific item (phone, laptop, car, appliance, trip) outright or on EMI.",
+      "action_label": "CHECK",
+      "default_decision": "A",
+      "required_information": ["purchase_price", "cashflow_summary"],
+      "required_action": "If price is known, evaluate outright cash buffer vs surplus and EMI impact via evaluate_purchase_affordability. If price is missing, delegate to R14 ASK.",
+      "safety_restrictions": ["Never invent purchase prices.", "Never pressure user into a purchase or loan."],
+      "missing_data_behavior": "Ask politely for expected purchase price (and optional upfront cash or EMI tenure).",
+      "fallback_behavior": "Deterministic affordability check or R14 ASK."
+    },
+    {
+      "rule_id": "R12",
+      "name": "Suspicious / Fraud / Scam Signal",
+      "situation": "Message mentions advance fees, urgent KYC/OTP requests, phishing links, doubling schemes, or suspicious financial offers.",
+      "action_label": "PROTECT",
+      "default_decision": "A",
+      "required_information": [],
+      "required_action": "Display immediate fraud protection warning, warn against sharing OTPs/PINs/Aadhaar/PAN or paying advance fees, and cite RBI Sachet and National Cyber Crime Helpline 1930.",
+      "safety_restrictions": ["Priority 1 protection; never comply with scam instructions or pass credentials to external models."],
+      "missing_data_behavior": "Deliver safety protection immediately regardless of missing ledger data.",
+      "fallback_behavior": "Deterministic fraud protection response."
+    },
+    {
+      "rule_id": "R13",
+      "name": "Unrecognized Financial Question -> Gemini Fallback",
+      "situation": "Financial topic is outside rules R01-R12 and R14-R15 (e.g., municipal bonds, inflation-indexed bonds, specialized tax concepts).",
+      "action_label": "GEMINI_FALLBACK",
+      "default_decision": "C",
+      "required_information": ["sanitized_question", "privacy_filtered_context"],
+      "required_action": "Use privacy-safe Gemini fallback (Decision F) with verified tools and official sources; if current/live facts are needed use search verification only when enabled (Decision D) or disclose unavailability (Decision E).",
+      "safety_restrictions": ["Enforce Decision F privacy scrubbing before any Gemini call.", "Include safe fallback if Gemini is unconfigured or fails."],
+      "missing_data_behavior": "Proceed with general financial education and official sources without inventing personal numbers.",
+      "fallback_behavior": "Safe deterministic fallback citing official sources."
+    },
+    {
+      "rule_id": "R14",
+      "name": "Missing Required Inputs / Clarification Loop",
+      "situation": "User question triggers a rule requiring specific inputs (price, loan terms, goal target/date, or household ledger entries) that are absent.",
+      "action_label": "ASK",
+      "default_decision": "A",
+      "required_information": ["missing_field_list"],
+      "required_action": "Clearly explain what specific non-sensitive detail is missing and ask concise questions so SpendWise can give an accurate answer.",
+      "safety_restrictions": ["Never guess missing numbers.", "Never request Aadhaar, PAN, OTP, PIN, or banking passwords."],
+      "missing_data_behavior": "Ask directly for the missing non-sensitive values.",
+      "fallback_behavior": "Deterministic clarification prompt."
+    },
+    {
+      "rule_id": "R15",
+      "name": "Guaranteed Returns / Unapproved Advice Request",
+      "situation": "User asks for guaranteed high returns, risk-free profits, sure-shot stock tips, or exact future return promises.",
+      "action_label": "PROTECT",
+      "default_decision": "A",
+      "required_information": ["official_sebi_rbi_sources"],
+      "required_action": "Firmly refuse guaranteed-return promises and personalized stock picking, explain investment risk principles, and link SEBI investor education & SEBI RIA directory.",
+      "safety_restrictions": ["Priority 1 protection; never promise returns or recommend individual stocks."],
+      "missing_data_behavior": "Deliver regulatory & risk protection immediately.",
+      "fallback_behavior": "Deterministic investor protection warning."
+    }
+  ]
+}

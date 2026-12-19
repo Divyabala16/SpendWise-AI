@@ -531,6 +531,25 @@ class ChatMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
 
 
+class RulebookDecisionMetadata(BaseModel):
+    rulebook_version: str = "1.0"
+    matched_rule_ids: List[str] = Field(default_factory=list)
+    decision: str = "A"
+    decision_code: str = "RULEBOOK"
+    action_label: str = "GUIDE"
+    gemini_fallback_used: bool = False
+    source_verification_used: bool = False
+    missing_information: List[str] = Field(default_factory=list)
+    safety_blocked: bool = False
+
+
+class ProactiveSuggestion(BaseModel):
+    opportunity_id: str
+    title: str
+    prompt: str
+    reason: str = ""
+
+
 class ChatMessageResponse(BaseModel):
     session_id: str
     analysis_session_id: Optional[str] = None
@@ -542,6 +561,8 @@ class ChatMessageResponse(BaseModel):
     gemini_active: bool = False
     model_used: Optional[str] = None
     safety_notices: List[str] = Field(default_factory=list)
+    decision_metadata: Optional[RulebookDecisionMetadata] = None
+    proactive_suggestions: List[ProactiveSuggestion] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

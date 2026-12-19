@@ -3,29 +3,40 @@
 @tailwind utilities;
 
 :root {
-  --bg-cloud: #F7F9FC;
-  --text-navy: #0B1F3A;
-  --text-muted: #42546D;
-  --action-green: #0F7A55;
-  --action-green-hover: #0B6143;
-  --border-mist: #DCE3EE;
-  --surface-white: #FFFFFF;
-  --error-red: #B91C1C;
+  --bg-canvas: #080F0D;
+  --bg-sidebar: #0B1411;
+  --surface-card: #121E19;
+  --surface-secondary: #172720;
+  --surface-hover: #1B2D25;
+  --border-primary: #24372E;
+  --border-subtle: #1D2E26;
+  --ink-primary: #E7F0EA;
+  --ink-secondary: #91A49A;
+  --ink-muted: #66796F;
+  --accent-emerald: #16C79A;
+  --accent-emerald-secondary: #26A982;
+  --accent-emerald-hover: #13B38A;
+  --accent-emerald-soft: rgba(22, 199, 154, 0.14);
+  --negative-coral: #E47777;
+  --negative-soft: rgba(228, 119, 119, 0.14);
+  --warning-amber: #D9B66F;
+  --warning-soft: rgba(217, 182, 111, 0.14);
 }
 
 html,
 body {
-  background-color: var(--bg-cloud);
-  color: var(--text-navy);
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: 16px;
-  line-height: 1.55;
-  overflow-x: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+  color-scheme: dark;
+  overflow-x: clip;
 }
 
 /* Clear WCAG 2.2 keyboard focus visibility across interactive controls */
 :focus-visible {
-  outline: 2px solid #0B1F3A;
+  outline: 2px solid var(--accent-emerald);
   outline-offset: 2px;
 }
 
@@ -33,97 +44,113 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Core surface containers */
+/* Dark SpendWise Card & Secondary Surfaces (My-ui.docx Reference) */
 .card-surface {
-  background-color: var(--surface-white);
-  border: 1px solid var(--border-mist);
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-primary);
   border-radius: 0.75rem;
-  box-shadow: 0 1px 2px rgba(11, 31, 58, 0.04);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 .card-subtle {
-  background-color: var(--bg-cloud);
-  border: 1px solid var(--border-mist);
+  background-color: var(--surface-secondary);
+  border: 1px solid var(--border-subtle);
   border-radius: 0.625rem;
 }
 
-/* Accessible buttons (minimum 44px touch height on primary controls) */
-.btn-primary {
-  background-color: var(--action-green);
-  color: #FFFFFF;
-  border-radius: 0.5rem;
-  font-weight: 600;
-  min-height: 44px;
-  transition: background-color 0.15s ease;
+.hero-banner-emerald {
+  background: linear-gradient(125deg, #0D201A 0%, #121E19 60%, #10241D 100%);
+  border: 1px solid #24372E;
+  border-radius: 0.75rem;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background-color: var(--action-green-hover);
+@layer components {
+  /* Primary Emerald CTA */
+  .btn-primary {
+    background-color: var(--accent-emerald);
+    color: #06140F;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    min-height: 36px;
+    transition: background-color 0.15s ease, transform 0.1s ease;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-emerald-hover);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-navy,
+  .btn-indigo {
+    background-color: var(--accent-emerald);
+    color: #06140F;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    min-height: 36px;
+    transition: background-color 0.15s ease;
+  }
+
+  .btn-navy:hover:not(:disabled),
+  .btn-indigo:hover:not(:disabled) {
+    background-color: var(--accent-emerald-hover);
+  }
+
+  .btn-secondary {
+    background-color: var(--surface-secondary);
+    color: var(--ink-primary);
+    border: 1px solid var(--border-primary);
+    border-radius: 0.5rem;
+    font-weight: 500;
+    min-height: 36px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-hover);
+    border-color: #314B3F;
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
-.btn-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.btn-navy {
-  background-color: var(--text-navy);
-  color: #FFFFFF;
-  border-radius: 0.5rem;
-  font-weight: 600;
-  min-height: 44px;
-  transition: background-color 0.15s ease;
-}
-
-.btn-navy:hover:not(:disabled) {
-  background-color: #132F56;
-}
-
-.btn-navy:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background-color: #FFFFFF;
-  color: var(--text-navy);
-  border: 1px solid var(--border-mist);
-  border-radius: 0.5rem;
-  font-weight: 500;
-  min-height: 44px;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background-color: var(--bg-cloud);
-  border-color: #B8C5D9;
-}
-
-.btn-secondary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* Form inputs with accessible 44px target height and high-contrast focus state */
+/* Dark SaaS Form Inputs & Selects */
 .input-field {
-  background-color: #FFFFFF;
-  color: var(--text-navy);
-  border: 1px solid var(--border-mist);
+  background-color: var(--surface-secondary);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-primary);
   border-radius: 0.5rem;
-  padding: 0.5625rem 0.75rem;
-  min-height: 44px;
-  font-size: 0.9375rem;
+  padding: 0.5rem 0.75rem;
+  min-height: 38px;
+  font-size: 0.8125rem;
   width: 100%;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.input-field:focus {
-  outline: 2px solid var(--action-green);
-  outline-offset: -1px;
-  border-color: var(--action-green);
+.input-field::placeholder {
+  color: var(--ink-muted);
 }
 
-/* Hide scrollbars cleanly where compact scrolling is used */
+.input-field option {
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: var(--accent-emerald);
+  box-shadow: 0 0 0 2px rgba(22, 199, 154, 0.18);
+}
+
+/* Hide scrollbars cleanly where horizontal scrolling is used */
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

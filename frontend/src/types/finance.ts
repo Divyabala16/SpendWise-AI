@@ -382,6 +382,25 @@ export interface InvestmentsResponse {
   };
 }
 
+export interface RulebookDecisionMetadata {
+  rulebook_version: string;
+  matched_rule_ids: string[];
+  decision: string;
+  decision_code: string;
+  action_label: string;
+  gemini_fallback_used: boolean;
+  source_verification_used: boolean;
+  missing_information: string[];
+  safety_blocked: boolean;
+}
+
+export interface ProactiveSuggestion {
+  opportunity_id: string;
+  title: string;
+  prompt: string;
+  reason: string;
+}
+
 export interface ChatResponse {
   session_id: string;
   analysis_session_id?: string | null;
@@ -393,6 +412,8 @@ export interface ChatResponse {
   gemini_active: boolean;
   model_used?: string | null;
   safety_notices: string[];
+  decision_metadata?: RulebookDecisionMetadata | null;
+  proactive_suggestions?: ProactiveSuggestion[];
 }
 
 export type DataSourceType = 'manual' | 'csv_upload';

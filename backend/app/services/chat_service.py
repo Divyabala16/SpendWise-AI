@@ -22,6 +22,8 @@ from app.models.schemas import (
     AffordabilityRequest,
     ChatMessageResponse,
     EmiRequest,
+    ProactiveSuggestion,
+    RulebookDecisionMetadata,
     SourceCitation,
     UserContext,
 )
@@ -34,6 +36,11 @@ from app.services.finance_calc import (
 )
 from app.services.rag import search_approved_sources
 from app.services.repository import SpendWiseRepository
+from app.services.rulebook_config import RulebookUnavailableError
+from app.services.rulebook_service import (
+    GUARANTEED_RETURN_PATTERN,
+    RulebookDecisionService,
+)
 from app.services.unified_analysis import manual_session_id, resolve_active_session_id, run_unified_session_analysis
 
 logger = logging.getLogger(__name__)
@@ -710,85 +717,225 @@ class ChatService:
         tools_used: List[str] = []
         gemini_active = False
         model_used: Optional[str] = None
+        proactive_suggestions: List[ProactiveSuggestion] = []
+        decision_meta: Optional[RulebookDecisionMetadata] = None
 
-        if SENSITIVE_INPUT_PATTERN.search(clean_message):
-            reply_text = (
-                "For your security, SpendWise AI never requests or processes Aadhaar numbers, PAN numbers, OTPs, UPI PINs, "
-                "card details, or banking passwords. Please ask your budgeting, goal, EMI, or scheme question without including sensitive IDs or credentials."
+        try:
+            rulebook_engine = RulebookDecisionService(self.settings, self.repo)
+            rb_result = rulebook_engine.evaluate(
+                household_id=household_id,
+                user=user,
+                message=clean_message,
+                chat_session_id=session_id,
+                analysis_session_id=resolved_analysis_id,
             )
-        elif self.settings.is_gemini_configured and (genai is not None or self._gemini_client_factory is not None):
-            api_key = self.settings.normalized_gemini_api_key
-            primary_model = self.settings.normalized_gemini_model
-            reply_text = ""
-            last_error_kind: Optional[str] = None
-            try:
-                client = (
-                    self._gemini_client_factory(api_key)
-                    if self._gemini_client_factory
-                    else genai.Client(api_key=api_key)
-                )
-                tools = self._build_tools_for_household(
-                    household_id,
-                    citations,
-                    tools_used,
-                    user=user,
-                    analysis_session_id=resolved_analysis_id,
-                )
-                config = (
-                    types.GenerateContentConfig(
-                        system_instruction=SYSTEM_INSTRUCTION,
-                        tools=tools,
-                        temperature=0.2,
-                    )
-                    if types is not None
-                    else None
-                )
-                for candidate_model in _candidate_gemini_models(api_key, primary_model):
-                    try:
-                        response = client.models.generate_content(
-                            model=candidate_model,
-                            contents=clean_message,
-                            config=config,
-                        )
-                        candidate_text = (getattr(response, "text", None) or "").strip()
-                        if candidate_text:
-                            reply_text = candidate_text
-                            gemini_active = True
-                            model_used = candidate_model
-                            last_error_kind = None
-                            break
-                        last_error_kind = "empty_response"
-                    except Exception as model_exc:
-                        err_kind, _ = classify_gemini_error(model_exc)
-                        last_error_kind = err_kind
-                        if err_kind == "model_unavailable":
-                            _mark_model_unavailable(api_key, candidate_model)
-                            continue
-                        if err_kind == "service_unavailable":
-                            continue
-                        break
-            except Exception as client_exc:
-                last_error_kind, _ = classify_gemini_error(client_exc)
+        except RulebookUnavailableError as rb_exc:
+            logger.warning("SpendWise chatbot rulebook unavailable: %s", rb_exc)
+            safety_notices.append(
+                "Rulebook verification could not run because the configured SpendWise rulebook file is missing or unreadable."
+            )
+            decision_meta = RulebookDecisionMetadata(
+                rulebook_version="unavailable",
+                matched_rule_ids=[],
+                decision="E",
+                decision_code="RULEBOOK_UNAVAILABLE",
+                action_label="SAFE_FAILURE",
+                gemini_fallback_used=False,
+                source_verification_used=False,
+                safety_blocked=False,
+            )
+            reply_text = (
+                "I cannot complete a verified financial rulebook check right now because the chatbot rulebook configuration "
+                "is unavailable on the server. Please verify that `SpendWise_AI_Financial_Chatbot_Rulebook.pdf` and `rulebook_v1.json` are present."
+            )
+            rb_result = None
 
-            if not gemini_active:
-                reply_text = self._deterministic_fallback_reply(
-                    household_id, user, resolved_analysis_id, clean_message, citations, tools_used, key_configured=True
-                )
-                if last_error_kind == "invalid_credentials":
-                    safety_notices.append("Gemini API credentials were rejected; deterministic backend summary shown instead.")
-                elif last_error_kind == "network_error":
-                    safety_notices.append("Network error reaching Gemini API; deterministic backend summary shown instead.")
-                elif last_error_kind == "service_unavailable":
-                    safety_notices.append("Gemini API is temporarily overloaded or rate-limited; deterministic backend summary shown instead.")
+        if rb_result is not None:
+            for notice in rb_result.safety_notices:
+                if notice not in safety_notices:
+                    safety_notices.append(notice)
+            citations.extend(rb_result.citations)
+            tools_used.extend(rb_result.tool_calls_used)
+            proactive_suggestions = list(rb_result.proactive_suggestions)
+            decision_meta = rb_result.decision_metadata
+
+            if rb_result.handled:
+                reply_text = rb_result.reply
+            elif self.settings.is_gemini_configured and (genai is not None or self._gemini_client_factory is not None):
+                api_key = self.settings.normalized_gemini_api_key
+                primary_model = self.settings.normalized_gemini_model
+                reply_text = ""
+                last_error_kind: Optional[str] = None
+                try:
+                    client = (
+                        self._gemini_client_factory(api_key)
+                        if self._gemini_client_factory
+                        else genai.Client(api_key=api_key)
+                    )
+                    if rb_result.use_google_search_grounding and types is not None and hasattr(types, "GoogleSearch"):
+                        tools = [types.Tool(google_search=types.GoogleSearch())]
+                        gemini_prompt = (
+                            "Answer this general public Indian financial question accurately in simple language without "
+                            "assuming any personal data or promising returns. Cite official portals:\n\n"
+                            f"{clean_message}"
+                        )
+                    else:
+                        tools = self._build_tools_for_household(
+                            household_id,
+                            citations,
+                            tools_used,
+                            user=user,
+                            analysis_session_id=resolved_analysis_id,
+                        )
+                        if rb_result.decision_metadata.decision == "B" and rb_result.partial_rule_summary:
+                            gemini_prompt = (
+                                f"User question: {clean_message}\n\n"
+                                "Verified Rulebook summary already computed (do not contradict or invent numbers; "
+                                "use tools only if additional verified details or official sources are needed):\n"
+                                f"{rb_result.partial_rule_summary}"
+                            )
+                        else:
+                            gemini_prompt = clean_message
+
+                    config = (
+                        types.GenerateContentConfig(
+                            system_instruction=SYSTEM_INSTRUCTION,
+                            tools=tools,
+                            temperature=0.2,
+                        )
+                        if types is not None
+                        else None
+                    )
+                    for candidate_model in _candidate_gemini_models(api_key, primary_model):
+                        try:
+                            response = client.models.generate_content(
+                                model=candidate_model,
+                                contents=gemini_prompt,
+                                config=config,
+                            )
+                            candidate_text = (getattr(response, "text", None) or "").strip()
+                            if candidate_text:
+                                if GUARANTEED_RETURN_PATTERN.search(candidate_text):
+                                    safety_notices.append(
+                                        "Caution: Financial returns depend on market conditions and are never guaranteed."
+                                    )
+                                    candidate_text = (
+                                        f"{candidate_text}\n\n"
+                                        "*Note: No market-linked investment return is guaranteed. Verify guidance with a SEBI-registered adviser.*"
+                                    )
+                                if rb_result.use_google_search_grounding:
+                                    cands = getattr(response, "candidates", None) or []
+                                    gm = getattr(cands[0], "grounding_metadata", None) if cands else None
+                                    has_grounded = bool(
+                                        gm
+                                        and (
+                                            getattr(gm, "grounding_chunks", None)
+                                            or getattr(gm, "web_search_queries", None)
+                                        )
+                                    )
+                                    if not has_grounded and decision_meta is not None:
+                                        decision_meta.decision = "E"
+                                        decision_meta.decision_code = "SEARCH_UNAVAILABLE"
+                                        decision_meta.source_verification_used = False
+                                        candidate_text = (
+                                            f"{candidate_text}\n\n"
+                                            "*Live search verification could not be confirmed for this reply; verify current rates directly on official portals.*"
+                                        )
+                                reply_text = candidate_text
+                                gemini_active = True
+                                model_used = candidate_model
+                                last_error_kind = None
+                                break
+                            last_error_kind = "empty_response"
+                        except Exception as model_exc:
+                            err_kind, _ = classify_gemini_error(model_exc)
+                            last_error_kind = err_kind
+                            if err_kind == "model_unavailable":
+                                _mark_model_unavailable(api_key, candidate_model)
+                                continue
+                            if err_kind == "service_unavailable":
+                                continue
+                            break
+                except Exception as client_exc:
+                    last_error_kind, _ = classify_gemini_error(client_exc)
+
+                if not gemini_active:
+                    if decision_meta is not None:
+                        decision_meta.gemini_fallback_used = False
+                        decision_meta.source_verification_used = False
+                    if rb_result.partial_rule_summary:
+                        extra_sources = search_approved_sources(clean_message, limit=3)
+                        seen_c = {c.slug for c in citations}
+                        for src in extra_sources:
+                            if src.slug not in seen_c:
+                                citations.append(src)
+                                seen_c.add(src.slug)
+                        if "search_official_indian_sources" not in tools_used:
+                            tools_used.append("search_official_indian_sources")
+                        reply_text = (
+                            f"{rb_result.partial_rule_summary}\n\n"
+                            "_(Note: External AI phrasing could not complete right now, so verified SpendWise calculations and official source links are shown above.)_"
+                        )
+                    else:
+                        reply_text = self._deterministic_fallback_reply(
+                            household_id, user, resolved_analysis_id, clean_message, citations, tools_used, key_configured=True
+                        )
+                    if last_error_kind == "invalid_credentials":
+                        safety_notices.append("Gemini API credentials were rejected; deterministic backend summary shown instead.")
+                    elif last_error_kind == "network_error":
+                        safety_notices.append("Network error reaching Gemini API; deterministic backend summary shown instead.")
+                    elif last_error_kind == "service_unavailable":
+                        safety_notices.append("Gemini API is temporarily overloaded or rate-limited; deterministic backend summary shown instead.")
+                    else:
+                        safety_notices.append("Gemini API could not be reached right now; deterministic backend summary shown instead.")
+            else:
+                if decision_meta is not None:
+                    decision_meta.gemini_fallback_used = False
+                    decision_meta.source_verification_used = False
+                if rb_result.partial_rule_summary:
+                    extra_sources = search_approved_sources(clean_message, limit=3)
+                    seen_c = {c.slug for c in citations}
+                    for src in extra_sources:
+                        if src.slug not in seen_c:
+                            citations.append(src)
+                            seen_c.add(src.slug)
+                    if "search_official_indian_sources" not in tools_used:
+                        tools_used.append("search_official_indian_sources")
+                    reply_text = (
+                        f"{rb_result.partial_rule_summary}\n\n"
+                        "_(Gemini AI is not configured on the backend; verified SpendWise rulebook outputs and official references are shown above.)_"
+                    )
                 else:
-                    safety_notices.append("Gemini API could not be reached right now; deterministic backend summary shown instead.")
-        else:
-            reply_text = self._deterministic_fallback_reply(
-                household_id, user, resolved_analysis_id, clean_message, citations, tools_used, key_configured=False
+                    reply_text = self._deterministic_fallback_reply(
+                        household_id, user, resolved_analysis_id, clean_message, citations, tools_used, key_configured=False
+                    )
+
+        # Deduplicate citations and tool names cleanly
+        dedup_citations: List[SourceCitation] = []
+        seen_slugs: Set[str] = set()
+        for c in citations:
+            if c.slug not in seen_slugs:
+                dedup_citations.append(c)
+                seen_slugs.add(c.slug)
+        citations = dedup_citations
+        tools_used = list(dict.fromkeys(tools_used))
+
+        if decision_meta is not None:
+            logger.info(
+                "SpendWise rulebook decision: version=%s rules=%s decision=%s(%s) gemini_fallback=%s source_verified=%s safety_blocked=%s",
+                decision_meta.rulebook_version,
+                ",".join(decision_meta.matched_rule_ids) or "none",
+                decision_meta.decision,
+                decision_meta.decision_code,
+                decision_meta.gemini_fallback_used,
+                decision_meta.source_verification_used,
+                decision_meta.safety_blocked,
             )
 
         if safety_notices:
-            reply_text = f"{' '.join(safety_notices)}\n\n{reply_text}"
+            notice_prefix = " ".join(safety_notices)
+            if notice_prefix not in reply_text:
+                reply_text = f"{notice_prefix}\n\n{reply_text}"
 
         assistant_msg_row = self.repo.insert_item(
             "chat_messages",
@@ -813,4 +960,6 @@ class ChatService:
             gemini_active=gemini_active,
             model_used=model_used,
             safety_notices=safety_notices,
+            decision_metadata=decision_meta,
+            proactive_suggestions=proactive_suggestions,
         )

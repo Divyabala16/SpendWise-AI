@@ -1,16 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  AreaChart as AreaChartIcon,
-  BookOpen,
-  Calculator,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  Info,
-  RotateCcw,
-  ShieldAlert,
-} from 'lucide-react';
+import { AlertCircle, BookOpen, ChevronDown, ChevronUp, ExternalLink, RotateCcw } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -32,27 +21,19 @@ interface InvestmentsTabProps {
 const INVESTMENT_GLOSSARY: Array<{ term: string; explanation: string }> = [
   {
     term: 'Compounding',
-    explanation: 'Earning returns not only on the money you deposit, but also on the earlier returns that stay invested over time.',
+    explanation: 'Earning returns both on your deposits and on previous returns that stay invested.',
   },
   {
-    term: 'Nominal vs. Today’s Buying Power (Real Value)',
-    explanation: 'Nominal is the rupee number you see later; real value adjusts for inflation so you know roughly what it could buy in today’s prices.',
+    term: 'Today’s Buying Power (Real Value)',
+    explanation: 'Estimated future value adjusted for inflation to show what it could buy in today’s money.',
   },
   {
-    term: 'Liquidity & Lock-in Period',
-    explanation: 'Liquidity means how easily you can turn an investment back into cash. Lock-in is a period where withdrawals are restricted or penalized.',
+    term: 'Liquidity & Lock-in',
+    explanation: 'Liquidity is how fast you can withdraw cash; lock-in restricts early withdrawal.',
   },
   {
-    term: 'DICGC ₹5 Lakh Deposit Cover',
-    explanation: 'Bank deposits (savings, FD, RD) in insured Indian banks are covered up to ₹5 lakh per depositor per bank (principal + interest) under DICGC rules.',
-  },
-  {
-    term: 'Expense Ratio (TER) & Exit Load',
-    explanation: 'Annual management charge inside mutual funds (TER) and any small fee charged if you withdraw before a specified short period (exit load).',
-  },
-  {
-    term: 'Bond Interest-Rate Risk',
-    explanation: 'If market interest rates rise after you buy a bond, its resale price before maturity usually drops; holding until maturity avoids price swings unless the issuer defaults.',
+    term: 'DICGC ₹5 Lakh Cover',
+    explanation: 'Eligible Indian bank deposits are insured up to ₹5 lakh per depositor per bank under DICGC rules.',
   },
 ];
 
@@ -63,11 +44,12 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
   const [data, setData] = useState<InvestmentsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showAlternatives, setShowAlternatives] = useState(true);
+  const [showAlternatives, setShowAlternatives] = useState(false);
   const [showGlossary, setShowGlossary] = useState(false);
   const [showYearlyTable, setShowYearlyTable] = useState(false);
+  const [showBondDisclosure, setShowBondDisclosure] = useState(false);
+  const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({});
 
-  // Illustrative compounding & duration comparison (backend projection engine)
   const [initialAmt, setInitialAmt] = useState('50000');
   const [monthlyAmt, setMonthlyAmt] = useState('5000');
   const [assumedReturn, setAssumedReturn] = useState('7.0');
@@ -86,7 +68,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       });
       setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load educational categories.');
+      setError(err instanceof Error ? err.message : 'Unable to load categories.');
     } finally {
       setLoading(false);
     }
@@ -109,7 +91,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       inf < 0 ||
       inf > 25
     ) {
-      setError('Enter valid non-negative amounts, return rate (0–30%), and inflation rate (0–25%).');
+      setError('Enter valid non-negative amounts, return (0–30%), and inflation (0–25%).');
       return;
     }
     setError(null);
@@ -124,7 +106,7 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       });
       setCalcResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to compute illustrative compounding estimate.');
+      setError(err instanceof Error ? err.message : 'Failed to calculate compounding.');
     } finally {
       setCalcBusy(false);
     }
@@ -157,183 +139,143 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
       real: Math.round(y.estimated_real_value),
     })) || [];
 
-  const renderCategoryCard = (item: InvestmentComparisonItem, isMatched: boolean) => (
-    <article
-      key={item.id}
-      className={`card-surface flex flex-col justify-between space-y-4 p-5 sm:p-6 ${
-        isMatched ? 'border-[#0F7A55]/40' : 'border-[#DCE3EE]'
-      }`}
-    >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h4 className="text-base font-bold text-[#0B1F3A]">{item.category}</h4>
-            <p className="mt-1 text-xs font-medium text-[#42546D]">{item.match_explanation}</p>
-          </div>
-          <span
-            className={`shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
-              isMatched
-                ? 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]'
-                : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#42546D]'
-            }`}
-          >
-            {isMatched ? 'Matches Your Need' : 'Alternative Option'}
-          </span>
-        </div>
+  const renderCategoryRow = (item: InvestmentComparisonItem, isMatched: boolean) => {
+    const detailsOpen = Boolean(expandedCardIds[item.id]);
+    const riskLower = item.risk_level.toLowerCase();
+    const riskBadgeClass = riskLower.includes('low')
+      ? 'border-[#16C79A]/30 bg-[#16C79A]/15 text-[#16C79A]'
+      : riskLower.includes('moderate')
+        ? 'border-[#D9B66F]/30 bg-[#D9B66F]/15 text-[#D9B66F]'
+        : 'border-[#E47777]/30 bg-[#E47777]/15 text-[#E47777]';
 
-        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-          <div className="card-subtle p-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">What it suits &amp; duration</p>
-            <p className="mt-1 text-xs text-[#42546D]">{item.typical_goals}</p>
-            <p className="mt-1 text-xs font-medium text-[#0B1F3A]">Typical horizon: {item.time_horizon}</p>
+    return (
+      <article
+        key={item.id}
+        className={`rounded-xl border bg-[#121E19] p-4 transition-colors ${
+          isMatched ? 'border-[#24372E]' : 'border-[#1D2E26]'
+        }`}
+      >
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="text-sm font-semibold text-[#E7F0EA]">{item.category}</h4>
+              <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${riskBadgeClass}`}>
+                {item.risk_level}
+              </span>
+            </div>
+            <p className="text-xs text-[#91A49A]">{item.typical_goals}</p>
           </div>
 
-          <div className="card-subtle p-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Risk &amp; potential loss</p>
-            <p className="mt-1 text-xs text-[#42546D]">{item.risk_level}</p>
+          <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+            <div className="sm:text-right">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#66796F]">Horizon</p>
+              <p className="max-w-[200px] truncate text-xs font-medium text-[#E7F0EA]">{item.time_horizon}</p>
+            </div>
+            <button
+              type="button"
+              aria-expanded={detailsOpen}
+              onClick={() => setExpandedCardIds((prev) => ({ ...prev, [item.id]: !detailsOpen }))}
+              className="btn-secondary inline-flex shrink-0 items-center gap-1 px-2.5 py-1 text-xs text-[#16C79A]"
+            >
+              <span>{detailsOpen ? 'Hide details' : 'View details'}</span>
+              {detailsOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
           </div>
-
-          <div className="card-subtle p-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Lock-in &amp; cash access</p>
-            <p className="mt-1 text-xs text-[#42546D]">{item.liquidity}</p>
-          </div>
-
-          <div className="card-subtle p-3">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Costs, fees &amp; tax rules</p>
-            <p className="mt-1 text-xs text-[#42546D]">{item.costs}</p>
-          </div>
         </div>
 
-        <div className="rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] p-3 text-xs text-[#42546D]">
-          <p className="font-bold text-[#0B1F3A]">Advantages, disadvantages &amp; precautions</p>
-          <p className="mt-1">{item.trade_offs}</p>
-        </div>
-
-        <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs text-[#42546D]">
-          <p className="font-bold text-[#0B1F3A]">Rates, returns &amp; minimum deposit details</p>
-          <p className="mt-0.5">{item.live_rate_note}</p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EE] pt-3 text-xs">
-        <a
-          href={item.source_url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
-        >
-          <span>{item.source_title}</span>
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
-        <span className="text-[#42546D]">Source checked: {item.last_checked_at}</span>
-      </div>
-    </article>
-  );
-
-  return (
-    <div className="space-y-6">
-      {/* 1. Beginner-Friendly Header & Glossary Toggle */}
-      <section aria-label="Investments education header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-            Educational Guide · Not Advice
-          </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Savings &amp; Investment Options</h2>
-          <p className="text-sm text-[#42546D]">
-            Compare risks, cash access, taxes, and growth over time.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowGlossary((v) => !v)}
-          aria-expanded={showGlossary}
-          className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
-        >
-          <BookOpen className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-          <span>{showGlossary ? 'Hide terms' : 'Terms guide'}</span>
-        </button>
-      </section>
-
-      {showGlossary && (
-        <section aria-label="Plain-English financial terms" className="card-surface p-5">
-          <h3 className="mb-3 text-sm font-bold text-[#0B1F3A]">Terms Explained</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {INVESTMENT_GLOSSARY.map((item) => (
-              <div key={item.term} className="card-subtle p-3.5">
-                <p className="text-xs font-bold text-[#0B1F3A]">{item.term}</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#42546D]">{item.explanation}</p>
+        {detailsOpen && (
+          <div className="mt-3 space-y-2.5 border-t border-[#24372E] pt-3 text-xs">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <dt className="text-[#66796F]">Lock-in / Access</dt>
+                <dd className="mt-0.5 text-[#E7F0EA]">{item.liquidity}</dd>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* 2. SEBI Investor Education & Live Market Data Banner */}
-      <section aria-label="SEBI guidance and live market status" className="card-surface space-y-2.5 p-4 sm:p-5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
-            <Info className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5 text-xs text-[#42546D]">
-            <p className="font-semibold text-[#0B1F3A]">
-              Educational comparison only — returns are never guaranteed and live rates are not connected.
-            </p>
-            <p>{data?.sebi_guidance.summary || 'Consult a SEBI-registered Investment Adviser for personalized advice.'}</p>
-            <div className="flex flex-wrap gap-4 pt-0.5">
+              <div>
+                <dt className="text-[#66796F]">Return Info</dt>
+                <dd className="mt-0.5 text-[#E7F0EA]">{item.live_rate_note}</dd>
+              </div>
+              <div>
+                <dt className="text-[#66796F]">Costs &amp; Tax</dt>
+                <dd className="mt-0.5 text-[#91A49A]">{item.costs}</dd>
+              </div>
+              <div>
+                <dt className="text-[#66796F]">Trade-offs</dt>
+                <dd className="mt-0.5 text-[#91A49A]">{item.trade_offs}</dd>
+              </div>
+            </dl>
+            <div className="flex justify-end border-t border-[#1D2E26] pt-2">
               <a
-                href="https://investor.sebi.gov.in/investment-thingsbeforeinv.html"
+                href={item.source_url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
+                className="inline-flex items-center gap-1 font-medium text-[#16C79A] hover:underline"
               >
-                <span>SEBI: Before investing</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-              <a
-                href="https://investor.sebi.gov.in/investment_advisor.html"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
-              >
-                <span>SEBI: Registered Advisers</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{item.source_title}</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
             </div>
           </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* 1. Header (My-ui.docx Page 3) */}
+      <section aria-label="Investments header" className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-[#E7F0EA] sm:text-2xl">Investments</h2>
+          <p className="text-xs text-[#91A49A]">Compare general investment categories in India for educational planning.</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center rounded-full border border-[#24372E] bg-[#121E19] px-2.5 py-1 text-[11px] text-[#91A49A]">
+            Live rates not connected
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowGlossary((v) => !v)}
+            aria-expanded={showGlossary}
+            className="btn-secondary inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+            <span>{showGlossary ? 'Hide terms' : 'Terms'}</span>
+          </button>
         </div>
       </section>
+
+      {showGlossary && (
+        <section aria-label="Terms guide" className="card-surface grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          {INVESTMENT_GLOSSARY.map((item) => (
+            <div key={item.term} className="card-subtle p-3">
+              <p className="text-xs font-semibold text-[#16C79A]">{item.term}</p>
+              <p className="mt-1 text-xs text-[#91A49A]">{item.explanation}</p>
+            </div>
+          ))}
+        </section>
+      )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+          className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-xs text-[#E47777]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* 3. Household Need Filter Bar */}
-      <section aria-label="Filter educational categories" className="card-surface p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-bold text-[#0B1F3A]">Filter by Need</h3>
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Reset</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* 2. Compact 3-Filter Strip */}
+      <section aria-label="Filter categories" className="card-surface p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           <div>
-            <label htmlFor="inv-horizon" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              When do you need this money?
+            <label htmlFor="inv-horizon" className="mb-1 block text-[11px] font-medium text-[#91A49A]">
+              Time Horizon
             </label>
             <select
               id="inv-horizon"
@@ -341,16 +283,16 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               value={goalHorizon}
               onChange={(e) => setGoalHorizon(e.target.value)}
             >
-              <option value="all">Any Time Horizon</option>
-              <option value="short">Short Term (Under 2 years)</option>
-              <option value="medium">Medium Term (2 to 5 years)</option>
-              <option value="long">Long Term (5+ years)</option>
+              <option value="all">All Horizons</option>
+              <option value="short">Short (&lt;2 years)</option>
+              <option value="medium">Medium (2–5 years)</option>
+              <option value="long">Long (5+ years)</option>
             </select>
           </div>
 
           <div>
-            <label htmlFor="inv-risk" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Risk comfort (chance of loss)
+            <label htmlFor="inv-risk" className="mb-1 block text-[11px] font-medium text-[#91A49A]">
+              Risk Level
             </label>
             <select
               id="inv-risk"
@@ -359,15 +301,15 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               onChange={(e) => setRiskTolerance(e.target.value)}
             >
               <option value="all">All Risk Profiles</option>
-              <option value="low">Low (Prefer steady principal)</option>
-              <option value="moderate">Moderate (Balanced ups &amp; downs)</option>
-              <option value="high">Higher (Gold / equity market swings)</option>
+              <option value="low">Low</option>
+              <option value="moderate">Moderate</option>
+              <option value="high">Higher</option>
             </select>
           </div>
 
           <div>
-            <label htmlFor="inv-liquidity" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              How fast might you need cash?
+            <label htmlFor="inv-liquidity" className="mb-1 block text-[11px] font-medium text-[#91A49A]">
+              Liquidity Need
             </label>
             <select
               id="inv-liquidity"
@@ -375,98 +317,94 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               value={liquidityNeed}
               onChange={(e) => setLiquidityNeed(e.target.value)}
             >
-              <option value="all">Any Access Speed</option>
-              <option value="high">High (Quick withdrawal)</option>
-              <option value="medium">Medium (Some wait or cost)</option>
-              <option value="low">Low (Lock-in is fine)</option>
+              <option value="all">Any Liquidity</option>
+              <option value="high">High (Quick access)</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low (Lock-in fine)</option>
             </select>
           </div>
+
+          {hasFilters && (
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset</span>
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 4. Educational Category Comparison Cards */}
+      {/* 3. Matching Categories Stacked Rows (My-ui.docx Page 3) */}
       {loading && !data ? (
-        <div className="card-surface p-8 text-center text-sm text-[#42546D]">Loading category comparisons...</div>
+        <div className="card-surface p-8 text-center text-sm text-[#91A49A]">Loading investment categories...</div>
       ) : (
         data && (
-          <section aria-label="Savings and investment categories" className="space-y-5">
-            <div>
-              <h3 className="mb-3 text-lg font-bold text-[#0B1F3A]">
-                Categories Matching Your Selected Need ({data.matched_options.length})
+          <section aria-label="Investment categories" className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#E7F0EA]">
+                Matching Categories ({data.matched_options.length})
               </h3>
-              {data.matched_options.length === 0 ? (
-                <div className="card-surface p-6 text-sm text-[#42546D]">
-                  No single category matches every selected filter simultaneously. Inspect the alternatives below or broaden one filter.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  {data.matched_options.map((item) => renderCategoryCard(item, true))}
-                </div>
-              )}
+              <span className="text-[11px] text-[#66796F]">Select any option for full details</span>
             </div>
+            {data.matched_options.length === 0 ? (
+              <p className="card-surface p-5 text-xs text-[#91A49A]">
+                No category matches every selected filter. Broaden one filter or view other categories below.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {data.matched_options.map((item) => renderCategoryRow(item, true))}
+              </div>
+            )}
 
             {data.alternative_options_and_tradeoffs.length > 0 && (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <button
                   type="button"
                   aria-expanded={showAlternatives}
                   onClick={() => setShowAlternatives((v) => !v)}
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-[#0B1F3A] hover:text-[#0F7A55]"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#16C79A] hover:underline"
                 >
                   <span>
-                    Compare Other Categories &amp; Trade-offs ({data.alternative_options_and_tradeoffs.length})
+                    {showAlternatives
+                      ? 'Hide other categories'
+                      : `Show other categories (${data.alternative_options_and_tradeoffs.length})`}
                   </span>
                   {showAlternatives ? (
-                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
-                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                 </button>
 
                 {showAlternatives && (
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {data.alternative_options_and_tradeoffs.map((item) => renderCategoryCard(item, false))}
+                  <div className="space-y-2.5">
+                    {data.alternative_options_and_tradeoffs.map((item) => renderCategoryRow(item, false))}
                   </div>
                 )}
               </div>
             )}
-
-            <div className="flex items-start gap-2.5 rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 text-xs text-[#42546D]">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#0B1F3A]" aria-hidden="true" />
-              <p>
-                <strong className="text-[#0B1F3A]">Bond &amp; Fixed-Income Risk Disclosure:</strong>{' '}
-                {data.bond_risk_disclosure}
-              </p>
-            </div>
           </section>
         )
       )}
 
-      {/* 5. Educational Duration, Compounding & Inflation Lab */}
-      <section aria-label="Duration and compounding calculator" className="card-surface space-y-5 p-5 sm:p-6">
-        <div className="flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
-              <Calculator className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                Time &amp; Compounding Calculator
-              </h3>
-              <p className="text-sm text-[#42546D]">
-                See how duration, return rate, and inflation change an estimate.
-              </p>
-            </div>
+      {/* 4. Illustrative Compounding Calculator (My-ui.docx Page 3) */}
+      <section aria-label="Compounding calculator" className="card-surface space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Illustrative Compounding Calculator</h3>
+            <p className="text-[11px] text-[#66796F]">Estimate 1-year and 10-year outcomes using your own assumptions</p>
           </div>
-
-          <span className="shrink-0 rounded-md border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#0B1F3A]">
-            Illustrative Only — Never Guaranteed
-          </span>
+          <span className="text-[11px] text-[#66796F]">Illustrative only · Not guaranteed</span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <div>
-            <label htmlFor="calc-initial" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+            <label htmlFor="calc-initial" className="mb-1 block text-[11px] text-[#91A49A]">
               Starting Amount (INR)
             </label>
             <input
@@ -478,9 +416,8 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               onChange={(e) => setInitialAmt(e.target.value)}
             />
           </div>
-
           <div>
-            <label htmlFor="calc-monthly" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+            <label htmlFor="calc-monthly" className="mb-1 block text-[11px] text-[#91A49A]">
               Monthly Addition (INR)
             </label>
             <input
@@ -492,10 +429,9 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               onChange={(e) => setMonthlyAmt(e.target.value)}
             />
           </div>
-
           <div>
-            <label htmlFor="calc-return" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Assumed Return (% per year)
+            <label htmlFor="calc-return" className="mb-1 block text-[11px] text-[#91A49A]">
+              Assumed Return (% p.a.)
             </label>
             <input
               id="calc-return"
@@ -508,10 +444,9 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               onChange={(e) => setAssumedReturn(e.target.value)}
             />
           </div>
-
           <div>
-            <label htmlFor="calc-inflation" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Assumed Inflation (% per year)
+            <label htmlFor="calc-inflation" className="mb-1 block text-[11px] text-[#91A49A]">
+              Assumed Inflation (% p.a.)
             </label>
             <input
               id="calc-inflation"
@@ -524,149 +459,91 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
               onChange={(e) => setAssumedInflation(e.target.value)}
             />
           </div>
-
-          <div className="flex items-end">
-            <button
-              type="button"
-              disabled={calcBusy}
-              onClick={runIllustrativeCalc}
-              className="btn-primary w-full px-4 py-2.5 text-sm"
-            >
-              {calcBusy ? 'Calculating...' : 'Calculate Estimate'}
+          <div className="col-span-2 flex items-end lg:col-span-1">
+            <button type="button" disabled={calcBusy} onClick={runIllustrativeCalc} className="btn-primary w-full px-3 py-2 text-xs">
+              {calcBusy ? 'Calculating...' : 'Calculate'}
             </button>
           </div>
         </div>
 
-        <p className="text-xs text-[#42546D]">
-          Higher return assumptions involve higher risk of loss and are never guaranteed.
-        </p>
-
         {calcResult && (
-          <div className="space-y-5 border-t border-[#DCE3EE] pt-5">
-            {/* 1-Year, 5-Year, and 10-Year Side-by-Side Comparison */}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="space-y-4 border-t border-[#24372E] pt-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {[
-                { label: 'After 1 Year (Short Term)', row: calcResult.one_year },
-                ...(fiveYearRow ? [{ label: 'After 5 Years (Medium Term)', row: fiveYearRow }] : []),
-                { label: 'After 10 Years (Long Term)', row: calcResult.ten_year },
-              ].map(({ label, row }) => {
-                const compoundingGain = Math.max(0, row.estimated_nominal_value - row.total_contributed);
-                return (
-                  <div key={label} className="card-subtle space-y-2 p-4">
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#42546D]">{label}</p>
-                    <p className="text-xl font-bold tabular-nums text-[#0F7A55]">
-                      {formatInr(row.estimated_nominal_value)}
-                    </p>
-                    <div className="space-y-1 text-xs text-[#42546D] tabular-nums">
-                      <p>
-                        Money you put in: <strong className="text-[#0B1F3A]">{formatInr(row.total_contributed)}</strong>
-                      </p>
-                      <p>
-                        Illustrative compounding gain:{' '}
-                        <strong className="text-[#0F7A55]">+{formatInr(compoundingGain)}</strong>
-                      </p>
-                      <p>
-                        Today’s buying power:{' '}
-                        <strong className="text-[#0B1F3A]">{formatInr(row.estimated_real_value)}</strong>
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+                { label: '1-Year Scenario (Estimated)', row: calcResult.one_year },
+                ...(fiveYearRow ? [{ label: '5-Year Scenario (Estimated)', row: fiveYearRow }] : []),
+                { label: '10-Year Scenario (Estimated)', row: calcResult.ten_year },
+              ].map(({ label, row }) => (
+                <div key={label} className="card-subtle p-3.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#66796F]">{label}</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-[#16C79A]">
+                    {formatInr(row.estimated_nominal_value)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#91A49A] tabular-nums">
+                    Contributed {formatInr(row.total_contributed)} · Real {formatInr(row.estimated_real_value)}
+                  </p>
+                </div>
+              ))}
             </div>
 
-            {/* Visual Compounding Curve (Recharts AreaChart) */}
             {chartData.length > 0 && (
-              <div className="rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <AreaChartIcon className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-                    <h4 className="text-sm font-bold text-[#0B1F3A]">
-                      10-Year Illustrative Growth vs. Money Contributed
-                    </h4>
-                  </div>
-                  <button
-                    type="button"
-                    aria-expanded={showYearlyTable}
-                    onClick={() => setShowYearlyTable((v) => !v)}
-                    className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-                  >
-                    <span>{showYearlyTable ? 'Hide table' : 'Year-by-year table'}</span>
-                    {showYearlyTable ? (
-                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-
-                <p className="sr-only">
-                  Over 10 years, contributing {formatInr(calcResult.ten_year.total_contributed)} reaches an illustrative value of{' '}
-                  {formatInr(calcResult.ten_year.estimated_nominal_value)}, or {formatInr(calcResult.ten_year.estimated_real_value)} after assumed inflation.
-                </p>
-
-                <div className="h-64 w-full">
+              <div className="space-y-3">
+                <div className="h-56 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" />
-                      <XAxis dataKey="yearLabel" tick={{ fontSize: 12, fill: '#42546D' }} />
-                      <YAxis tickFormatter={(v) => formatInrCompact(Number(v))} tick={{ fontSize: 11, fill: '#42546D' }} width={64} />
-                      <Tooltip formatter={(val: number) => formatInr(val)} />
-                      <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Area
-                        type="monotone"
-                        dataKey="nominal"
-                        name="Estimated Value (Before Inflation)"
-                        stroke="#0F7A55"
-                        fill="#0F7A55"
-                        fillOpacity={0.14}
-                        strokeWidth={2}
+                    <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#24372E" vertical={false} />
+                      <XAxis dataKey="yearLabel" tick={{ fontSize: 11, fill: '#66796F' }} tickLine={false} axisLine={false} />
+                      <YAxis tickFormatter={(v) => formatInrCompact(Number(v))} tick={{ fontSize: 11, fill: '#66796F' }} width={58} tickLine={false} axisLine={false} />
+                      <Tooltip
+                        formatter={(val: number) => formatInr(val)}
+                        cursor={{ stroke: '#24372E', strokeWidth: 1 }}
+                        contentStyle={{
+                          backgroundColor: '#121E19',
+                          borderColor: '#24372E',
+                          borderRadius: '0.5rem',
+                          color: '#E7F0EA',
+                          fontSize: '12px',
+                        }}
+                        labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                        itemStyle={{ color: '#E7F0EA' }}
                       />
-                      <Area
-                        type="monotone"
-                        dataKey="real"
-                        name="Today's Buying Power (After Inflation)"
-                        stroke="#42546D"
-                        fill="#42546D"
-                        fillOpacity={0.08}
-                        strokeWidth={2}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="contributed"
-                        name="Total Money You Put In"
-                        stroke="#0B1F3A"
-                        fill="#0B1F3A"
-                        fillOpacity={0.04}
-                        strokeWidth={2}
-                        strokeDasharray="4 4"
-                      />
+                      <Legend wrapperStyle={{ fontSize: '11px', color: '#91A49A' }} />
+                      <Area type="monotone" dataKey="nominal" name="Estimated Value" stroke="#16C79A" fill="#16C79A" fillOpacity={0.16} strokeWidth={2} />
+                      <Area type="monotone" dataKey="real" name="Today's Money" stroke="#D9B66F" fill="#D9B66F" fillOpacity={0.08} strokeWidth={2} />
+                      <Area type="monotone" dataKey="contributed" name="Put In" stroke="#66796F" fill="#66796F" fillOpacity={0.04} strokeWidth={2} strokeDasharray="4 4" />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
 
+                <button
+                  type="button"
+                  aria-expanded={showYearlyTable}
+                  onClick={() => setShowYearlyTable((v) => !v)}
+                  className="text-xs font-semibold text-[#16C79A] hover:underline"
+                >
+                  {showYearlyTable ? 'Hide yearly table' : 'Year-by-year table'}
+                </button>
+
                 {showYearlyTable && (
-                  <div className="mt-4 overflow-x-auto border-t border-[#DCE3EE] pt-3">
-                    <table className="w-full min-w-[460px] text-left text-xs tabular-nums">
-                      <thead>
-                        <tr className="border-b border-[#DCE3EE] text-[#42546D]">
-                          <th className="py-1.5 pr-3 font-semibold">Year</th>
-                          <th className="py-1.5 pr-3 text-right font-semibold">Money Put In</th>
-                          <th className="py-1.5 pr-3 text-right font-semibold">Estimated Value</th>
-                          <th className="py-1.5 text-right font-semibold">Buying Power (Real)</th>
+                  <div className="overflow-x-auto rounded-lg border border-[#24372E]">
+                    <table className="w-full min-w-[420px] text-left text-xs tabular-nums">
+                      <thead className="bg-[#172720]">
+                        <tr className="border-b border-[#24372E] text-[#91A49A]">
+                          <th className="px-3 py-1.5 font-medium">Year</th>
+                          <th className="px-3 py-1.5 text-right font-medium">Put In</th>
+                          <th className="px-3 py-1.5 text-right font-medium">Estimated Value</th>
+                          <th className="px-3 py-1.5 text-right font-medium">Today&apos;s Value</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#DCE3EE]/60">
+                      <tbody className="divide-y divide-[#1D2E26]">
                         {calcResult.yearly_series.map((row) => (
                           <tr key={row.year}>
-                            <td className="py-1.5 pr-3 font-semibold text-[#0B1F3A]">Year {row.year}</td>
-                            <td className="py-1.5 pr-3 text-right text-[#42546D]">{formatInr(row.total_contributed)}</td>
-                            <td className="py-1.5 pr-3 text-right font-semibold text-[#0F7A55]">
+                            <td className="px-3 py-1.5 font-semibold text-[#E7F0EA]">Year {row.year}</td>
+                            <td className="px-3 py-1.5 text-right text-[#91A49A]">{formatInr(row.total_contributed)}</td>
+                            <td className="px-3 py-1.5 text-right font-semibold text-[#16C79A]">
                               {formatInr(row.estimated_nominal_value)}
                             </td>
-                            <td className="py-1.5 text-right text-[#0B1F3A]">
-                              {formatInr(row.estimated_real_value)}
-                            </td>
+                            <td className="px-3 py-1.5 text-right text-[#E7F0EA]">{formatInr(row.estimated_real_value)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -675,14 +552,43 @@ export const InvestmentsTab: React.FC<InvestmentsTabProps> = ({ householdId }) =
                 )}
               </div>
             )}
+          </div>
+        )}
+      </section>
 
-            <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 text-xs text-[#42546D]">
-              <p>
-                <strong className="text-[#0B1F3A]">Formula &amp; Assumptions:</strong>{' '}
-                <code className="rounded bg-[#FFFFFF] px-1.5 py-0.5 text-[#0B1F3A]">{calcResult.formula}</code> —{' '}
-                {calcResult.assumptions.join(' | ')} ({calcResult.label}).
-              </p>
-            </div>
+      {/* 5. Risk Disclosures & SEBI Guidance */}
+      <section aria-label="Risk disclosures" className="card-surface space-y-2 p-4 text-xs text-[#91A49A]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-medium text-[#E7F0EA]">
+            Risk Disclosures &amp; SEBI Guidance — market returns are not guaranteed and live rates are not connected.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="https://investor.sebi.gov.in/investment-thingsbeforeinv.html"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#16C79A] hover:underline"
+            >
+              <span>SEBI Investor Guide</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+            {data?.bond_risk_disclosure && (
+              <button
+                type="button"
+                aria-expanded={showBondDisclosure}
+                onClick={() => setShowBondDisclosure((v) => !v)}
+                className="font-semibold text-[#91A49A] hover:text-[#E7F0EA]"
+              >
+                {showBondDisclosure ? 'Hide disclosures' : 'View disclosures'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showBondDisclosure && (
+          <div className="space-y-1.5 border-t border-[#24372E] pt-2.5 text-[#91A49A]">
+            <p>{data?.sebi_guidance.summary || 'Consult a SEBI-registered Investment Adviser for personalized advice.'}</p>
+            {data?.bond_risk_disclosure && <p>{data.bond_risk_disclosure}</p>}
           </div>
         )}
       </section>

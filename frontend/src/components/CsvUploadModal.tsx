@@ -185,7 +185,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/70 p-4 backdrop-blur-[2px]"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) {
           resetWizard('choose');
@@ -197,12 +197,12 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Add or upload financial dataset"
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#24372E] bg-[#121E19] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#DCE3EE] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[#24372E] px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-[#0B1F3A]">
+            <h2 className="text-lg font-semibold text-[#E7F0EA]">
               {step === 'choose'
                 ? 'How would you like to add your financial data?'
                 : step === 'upload'
@@ -211,7 +211,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                     ? 'Inspect Preview & Confirm Column Mapping'
                     : 'Preprocessing Summary & Review Confirmation'}
             </h2>
-            <p className="text-xs text-[#0B1F3A]/70">
+            <p className="mt-0.5 text-xs text-[#91A49A]">
               All uploaded CSVs pass mandatory validation, cleansing, and user review before entering financial calculations or AI tools.
             </p>
           </div>
@@ -221,7 +221,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
               resetWizard('choose');
               onClose();
             }}
-            className="rounded-lg p-1.5 text-[#0B1F3A]/70 hover:bg-[#F7F9FC]"
+            className="rounded-lg p-1.5 text-[#91A49A] transition-colors hover:bg-[#172720] hover:text-[#E7F0EA]"
             aria-label="Close data input dialog"
           >
             <X className="h-5 w-5" />
@@ -231,7 +231,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-6">
           {error && (
-            <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] px-4 py-3 text-xs text-[#B91C1C]">
+            <div className="rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-xs font-medium text-[#E47777]">
               {error}
             </div>
           )}
@@ -244,31 +244,31 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                   onChooseManual('Money');
                   onClose();
                 }}
-                className="flex flex-col items-start gap-2 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-5 text-left transition-colors hover:border-[#0F7A55]"
+                className="flex flex-col items-start gap-2 rounded-xl border border-[#24372E] bg-[#172720] p-5 text-left transition-all hover:border-[#16C79A] hover:bg-[#1B2D25]"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0B1F3A] text-white">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#16C79A]/40 bg-[#16C79A]/15 text-[#16C79A]">
                   <PenSquare className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">Option 1 — Manual Entry</h3>
-                <p className="text-xs text-[#0B1F3A]/75">
+                <h3 className="text-base font-semibold text-[#E7F0EA]">Option 1 — Manual Entry</h3>
+                <p className="text-xs leading-relaxed text-[#91A49A]">
                   Enter your income, expenses, savings, loans, bills, IOUs, and goals directly in your live household ledger.
                 </p>
-                <span className="mt-2 text-xs font-semibold text-[#0F7A55]">Go to Manual Forms →</span>
+                <span className="mt-2 text-xs font-semibold text-[#16C79A]">Go to Manual Forms →</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setStep('upload')}
-                className="flex flex-col items-start gap-2 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-5 text-left transition-colors hover:border-[#0F7A55]"
+                className="flex flex-col items-start gap-2 rounded-xl border border-[#24372E] bg-[#172720] p-5 text-left transition-all hover:border-[#16C79A] hover:bg-[#1B2D25]"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0F7A55] text-white">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#16C79A]/40 bg-[#16C79A]/15 text-[#16C79A]">
                   <FileSpreadsheet className="h-5 w-5" />
                 </div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">Option 2 — Upload CSV</h3>
-                <p className="text-xs text-[#0B1F3A]/75">
+                <h3 className="text-base font-semibold text-[#E7F0EA]">Option 2 — Upload CSV</h3>
+                <p className="text-xs leading-relaxed text-[#91A49A]">
                   Upload an existing financial CSV dataset, review automated preprocessing and missingness checks, and run unified AI analysis.
                 </p>
-                <span className="mt-2 text-xs font-semibold text-[#0F7A55]">Upload & Preprocess CSV →</span>
+                <span className="mt-2 text-xs font-semibold text-[#16C79A]">Upload & Preprocess CSV →</span>
               </button>
             </div>
           )}
@@ -276,7 +276,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
           {step === 'upload' && (
             <div className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#0B1F3A]">
+                <label className="mb-1.5 block text-xs font-semibold text-[#E7F0EA]">
                   Selected Analysis Purpose
                 </label>
                 <select
@@ -303,14 +303,16 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                   handleFilePicked(dropped);
                 }}
                 className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-                  dragging ? 'border-[#0F7A55] bg-[#FFFFFF]' : 'border-[#DCE3EE] bg-[#F7F9FC]'
+                  dragging ? 'border-[#16C79A] bg-[#16C79A]/10' : 'border-[#24372E] bg-[#172720]'
                 }`}
               >
-                <UploadCloud className="h-10 w-10 text-[#0F7A55]" />
-                <p className="mt-2 text-sm font-semibold text-[#0B1F3A]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#16C79A]/40 bg-[#16C79A]/15 text-[#16C79A]">
+                  <UploadCloud className="h-6 w-6" />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-[#E7F0EA]">
                   Drag & drop your .csv financial dataset here, or select a file
                 </p>
-                <p className="mt-1 text-xs text-[#0B1F3A]/65">
+                <p className="mt-1 text-xs text-[#91A49A]">
                   Supports SpendWise 25-column CSVs or general monthly finance CSVs (UTF-8, max 10 MB, max 25,000 rows).
                 </p>
                 <label className="btn-secondary mt-4 cursor-pointer px-4 py-2 text-xs">
@@ -323,7 +325,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                   />
                 </label>
                 {selectedFile && (
-                  <p className="mt-3 text-xs font-semibold text-[#0F7A55]">
+                  <p className="mt-3 text-xs font-semibold text-[#16C79A]">
                     Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
                   </p>
                 )}
@@ -347,57 +349,57 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
 
           {step === 'map' && uploadRes && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#24372E] bg-[#172720] p-3.5 text-xs sm:grid-cols-4">
                 <div>
-                  <span className="text-[#0B1F3A]/60">File:</span>{' '}
-                  <strong className="text-[#0B1F3A]">{uploadRes.filename}</strong>
+                  <span className="text-[#91A49A]">File:</span>{' '}
+                  <strong className="text-[#E7F0EA]">{uploadRes.filename}</strong>
                 </div>
                 <div>
-                  <span className="text-[#0B1F3A]/60">Rows:</span>{' '}
-                  <strong className="text-[#0B1F3A]">{uploadRes.row_count}</strong>
+                  <span className="text-[#91A49A]">Rows:</span>{' '}
+                  <strong className="text-[#E7F0EA]">{uploadRes.row_count}</strong>
                 </div>
                 <div>
-                  <span className="text-[#0B1F3A]/60">Columns:</span>{' '}
-                  <strong className="text-[#0B1F3A]">{uploadRes.detected_columns.length}</strong>
+                  <span className="text-[#91A49A]">Columns:</span>{' '}
+                  <strong className="text-[#E7F0EA]">{uploadRes.detected_columns.length}</strong>
                 </div>
                 <div>
-                  <span className="text-[#0B1F3A]/60">25-Col Format:</span>{' '}
-                  <strong className="text-[#0F7A55]">{uploadRes.is_spendwise_25_col_format ? 'Exact Match' : 'Custom Mapping'}</strong>
+                  <span className="text-[#91A49A]">25-Col Format:</span>{' '}
+                  <strong className="text-[#16C79A]">{uploadRes.is_spendwise_25_col_format ? 'Exact Match' : 'Custom Mapping'}</strong>
                 </div>
               </div>
 
               {uploadRes.ambiguous_columns.length > 0 && (
-                <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] p-3 text-xs text-[#B91C1C]">
+                <div className="rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 p-3 text-xs font-medium text-[#E47777]">
                   Ambiguous columns detected ({uploadRes.ambiguous_columns.join(', ')}). Please select their exact target fields below.
                 </div>
               )}
 
               {/* Column Mapping Table */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]/75">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-[#91A49A]">
                   Column Mapping (Unmapped financial fields stay missing, never zero-filled)
                 </h4>
-                <div className="max-h-60 overflow-y-auto rounded-lg border border-[#DCE3EE]">
+                <div className="max-h-60 overflow-y-auto rounded-lg border border-[#24372E]">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#F7F9FC] text-[#0B1F3A]/75">
+                    <thead className="sticky top-0 bg-[#172720] text-[#91A49A]">
                       <tr>
-                        <th className="px-3 py-2">Uploaded CSV Header</th>
-                        <th className="px-3 py-2">Detection Confidence</th>
-                        <th className="px-3 py-2">Mapped SpendWise Field</th>
+                        <th className="px-3 py-2 font-medium">Uploaded CSV Header</th>
+                        <th className="px-3 py-2 font-medium">Detection Confidence</th>
+                        <th className="px-3 py-2 font-medium">Mapped SpendWise Field</th>
                       </tr>
                     </thead>
                     <tbody>
                       {uploadRes.mapping_suggestions.map((m) => (
-                        <tr key={m.csv_column} className="border-t border-[#DCE3EE]">
-                          <td className="px-3 py-2 font-semibold text-[#0B1F3A]">{m.csv_column}</td>
+                        <tr key={m.csv_column} className="border-t border-[#1D2E26]">
+                          <td className="px-3 py-2 font-semibold text-[#E7F0EA]">{m.csv_column}</td>
                           <td className="px-3 py-2">
                             <span
-                              className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                                 m.confidence === 'exact'
-                                  ? 'border-[#0F7A55] text-[#0F7A55]'
+                                  ? 'bg-[#16C79A]/15 text-[#16C79A]'
                                   : m.confidence === 'ambiguous'
-                                    ? 'border-[#B91C1C] text-[#B91C1C]'
-                                    : 'border-[#DCE3EE] text-[#0B1F3A]/75'
+                                    ? 'bg-[#E47777]/15 text-[#E47777]'
+                                    : 'bg-[#172720] text-[#91A49A]'
                               }`}
                             >
                               {m.confidence}
@@ -405,7 +407,7 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                           </td>
                           <td className="px-3 py-2">
                             <select
-                              className="input-field py-1 text-xs"
+                              className="input-field py-1.5 text-xs"
                               value={columnMapping[m.csv_column] || ''}
                               onChange={(e) =>
                                 setColumnMapping((prev) => ({
@@ -428,10 +430,11 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-[#0B1F3A]">
+              <label className="flex items-center gap-2 text-xs text-[#91A49A]">
                 <input
                   type="checkbox"
                   checked={assumeShared}
+                  className="accent-[#16C79A]"
                   onChange={(e) => setAssumeShared(e.target.checked)}
                 />
                 If `is_shared_in_household` column is absent, treat uploaded rows as shared household records
@@ -440,15 +443,15 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
               {/* Raw Data Preview (first 5 rows) */}
               {uploadRes.preview_rows.length > 0 && (
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]/75">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-[#91A49A]">
                     Raw CSV Preview (first {uploadRes.preview_rows.length} rows — read-only)
                   </h4>
-                  <div className="max-h-40 overflow-auto rounded-lg border border-[#DCE3EE]">
+                  <div className="max-h-40 overflow-auto rounded-lg border border-[#24372E]">
                     <table className="w-full text-left text-[11px]">
-                      <thead className="bg-[#F7F9FC]">
+                      <thead className="bg-[#172720] text-[#91A49A]">
                         <tr>
                           {uploadRes.detected_columns.map((c) => (
-                            <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-semibold">
+                            <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-medium">
                               {c}
                             </th>
                           ))}
@@ -456,9 +459,9 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
                       </thead>
                       <tbody>
                         {uploadRes.preview_rows.map((r, i) => (
-                          <tr key={i} className="border-t border-[#DCE3EE]">
+                          <tr key={i} className="border-t border-[#1D2E26]">
                             {uploadRes.detected_columns.map((c) => (
-                              <td key={c} className="whitespace-nowrap px-2.5 py-1">
+                              <td key={c} className="whitespace-nowrap px-2.5 py-1 text-[#E7F0EA]">
                                 {r[c] || '—'}
                               </td>
                             ))}
@@ -490,23 +493,23 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
             <div className="space-y-4">
               {/* Row Accounting KPIs */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
-                  <p className="text-[11px] text-[#0B1F3A]/65">Uploaded Rows</p>
-                  <p className="text-lg font-bold text-[#0B1F3A]">{reviewRes.row_reconciliation.input_rows}</p>
+                <div className="card-subtle p-3">
+                  <p className="text-[11px] font-medium text-[#91A49A]">Uploaded Rows</p>
+                  <p className="mt-0.5 text-lg font-bold text-[#E7F0EA]">{reviewRes.row_reconciliation.input_rows}</p>
                 </div>
-                <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
-                  <p className="text-[11px] text-[#0B1F3A]/65">Valid Clean Rows</p>
-                  <p className="text-lg font-bold text-[#0F7A55]">{reviewRes.row_reconciliation.valid_clean_rows}</p>
+                <div className="card-subtle p-3">
+                  <p className="text-[11px] font-medium text-[#91A49A]">Valid Clean Rows</p>
+                  <p className="mt-0.5 text-lg font-bold text-[#16C79A]">{reviewRes.row_reconciliation.valid_clean_rows}</p>
                 </div>
-                <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
-                  <p className="text-[11px] text-[#0B1F3A]/65">Needs Review</p>
-                  <p className="text-lg font-bold text-[#0B1F3A]">{reviewRes.row_reconciliation.needs_review_rows}</p>
+                <div className="card-subtle p-3">
+                  <p className="text-[11px] font-medium text-[#91A49A]">Needs Review</p>
+                  <p className="mt-0.5 text-lg font-bold text-[#D9B66F]">{reviewRes.row_reconciliation.needs_review_rows}</p>
                 </div>
-                <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
-                  <p className="text-[11px] text-[#0B1F3A]/65">Quarantined Rows</p>
+                <div className="card-subtle p-3">
+                  <p className="text-[11px] font-medium text-[#91A49A]">Quarantined Rows</p>
                   <p
-                    className={`text-lg font-bold ${
-                      reviewRes.row_reconciliation.quarantined_rows > 0 ? 'text-[#B91C1C]' : 'text-[#0B1F3A]'
+                    className={`mt-0.5 text-lg font-bold ${
+                      reviewRes.row_reconciliation.quarantined_rows > 0 ? 'text-[#E47777]' : 'text-[#E7F0EA]'
                     }`}
                   >
                     {reviewRes.row_reconciliation.quarantined_rows}
@@ -515,79 +518,80 @@ export const CsvUploadModal: React.FC<CsvUploadModalProps> = ({
               </div>
 
               {/* Quality Notices & Forecasting Support */}
-              <div className="space-y-2 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-4 text-xs">
-                <div className="flex items-center gap-2 font-bold text-[#0B1F3A]">
+              <div className="card-subtle space-y-2 p-4 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-[#E7F0EA]">
                   {reviewRes.can_proceed ? (
-                    <CheckCircle2 className="h-4 w-4 text-[#0F7A55]" />
+                    <CheckCircle2 className="h-4 w-4 text-[#16C79A]" />
                   ) : (
-                    <AlertTriangle className="h-4 w-4 text-[#B91C1C]" />
+                    <AlertTriangle className="h-4 w-4 text-[#E47777]" />
                   )}
                   Preprocessing Quality Report ({reviewRes.processing_status})
                 </div>
-                <ul className="list-disc space-y-1 pl-5 text-[#0B1F3A]/85">
+                <ul className="list-disc space-y-1 pl-5 text-[#91A49A]">
                   {reviewRes.quality_notices.map((n, i) => (
                     <li key={i}>{n}</li>
                   ))}
                   <li>
-                    <strong>Forecasting readiness:</strong>{' '}
+                    <strong className="text-[#E7F0EA]">Forecasting readiness:</strong>{' '}
                     {reviewRes.forecasting_supported ? 'Supported' : 'Not Supported'} — {reviewRes.forecasting_reason}
                   </li>
                   <li>
-                    <strong>Available financial fields:</strong> {reviewRes.available_financial_fields.join(', ') || 'None'}
+                    <strong className="text-[#E7F0EA]">Available financial fields:</strong>{' '}
+                    {reviewRes.available_financial_fields.join(', ') || 'None'}
                   </li>
                 </ul>
               </div>
 
               {reviewRes.proceed_blockers.length > 0 && (
-                <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] p-3 text-xs text-[#B91C1C]">
+                <div className="rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 p-3 text-xs font-medium text-[#E47777]">
                   <strong>Cannot proceed to analysis:</strong> {reviewRes.proceed_blockers.join(' ')}
                 </div>
               )}
 
               {/* Validation Error & Missingness Breakdown */}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="rounded-lg border border-[#DCE3EE] p-3 text-xs">
-                  <p className="mb-2 font-bold text-[#0B1F3A]">Missing Values Preserved by Source Column</p>
-                  <div className="max-h-36 space-y-1 overflow-y-auto">
+                <div className="card-subtle p-3.5 text-xs">
+                  <p className="mb-2 font-semibold text-[#E7F0EA]">Missing Values Preserved by Source Column</p>
+                  <div className="max-h-36 space-y-1 overflow-y-auto text-[#91A49A]">
                     {Object.entries(reviewRes.missing_values_by_column)
                       .filter(([, cnt]) => cnt > 0)
                       .map(([col, cnt]) => (
                         <div key={col} className="flex justify-between">
                           <span>{col}</span>
-                          <strong>{cnt}</strong>
+                          <strong className="text-[#E7F0EA]">{cnt}</strong>
                         </div>
                       ))}
                     {Object.values(reviewRes.missing_values_by_column).every((c) => c === 0) && (
-                      <p className="text-[#0B1F3A]/65">Zero missing values detected in mapped columns.</p>
+                      <p className="text-[#66796F]">Zero missing values detected in mapped columns.</p>
                     )}
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[#DCE3EE] p-3 text-xs">
-                  <p className="mb-2 font-bold text-[#0B1F3A]">Validation Rules & Quarantine Counts</p>
+                <div className="card-subtle p-3.5 text-xs">
+                  <p className="mb-2 font-semibold text-[#E7F0EA]">Validation Rules & Quarantine Counts</p>
                   <div className="max-h-36 space-y-1 overflow-y-auto">
                     {Object.entries(reviewRes.validation_errors).map(([rule, cnt]) => (
-                      <div key={rule} className="flex justify-between text-[#B91C1C]">
+                      <div key={rule} className="flex justify-between text-[#E47777]">
                         <span>Error: {rule}</span>
                         <strong>{cnt}</strong>
                       </div>
                     ))}
                     {Object.entries(reviewRes.quarantine_reasons).map(([rule, cnt]) => (
-                      <div key={rule} className="flex justify-between text-[#B91C1C]">
+                      <div key={rule} className="flex justify-between text-[#E47777]">
                         <span>Quarantined: {rule}</span>
                         <strong>{cnt}</strong>
                       </div>
                     ))}
                     {Object.entries(reviewRes.validation_warnings).map(([rule, cnt]) => (
-                      <div key={rule} className="flex justify-between text-[#0B1F3A]">
+                      <div key={rule} className="flex justify-between text-[#91A49A]">
                         <span>Warning: {rule}</span>
-                        <strong>{cnt}</strong>
+                        <strong className="text-[#D9B66F]">{cnt}</strong>
                       </div>
                     ))}
                     {Object.keys(reviewRes.validation_errors).length === 0 &&
                       Object.keys(reviewRes.quarantine_reasons).length === 0 &&
                       Object.keys(reviewRes.validation_warnings).length === 0 && (
-                        <p className="text-[#0F7A55]">Zero validation errors or quarantined conflicts.</p>
+                        <p className="text-[#16C79A]">Zero validation errors or quarantined conflicts.</p>
                       )}
                   </div>
                 </div>

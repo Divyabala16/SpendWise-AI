@@ -11,6 +11,7 @@ import {
   Repeat,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
   Upload,
   X,
@@ -69,18 +70,18 @@ const PAYMENT_MODES: Transaction['payment_mode'][] = [
 const BILL_STATUS_STYLE: Record<Bill['status'], { label: string; badgeClass: string; borderClass: string }> = {
   overdue: {
     label: 'Overdue',
-    badgeClass: 'border-[#B91C1C]/30 bg-[#FEF2F2] text-[#B91C1C]',
-    borderClass: 'border-[#B91C1C]/45',
+    badgeClass: 'border border-[#E47777]/30 bg-[#E47777]/15 text-[#E47777]',
+    borderClass: 'border-[#E47777]/40',
   },
   upcoming: {
     label: 'Upcoming',
-    badgeClass: 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A]',
-    borderClass: 'border-[#DCE3EE]',
+    badgeClass: 'border border-[#D9B66F]/30 bg-[#D9B66F]/15 text-[#D9B66F]',
+    borderClass: 'border-[#24372E]',
   },
   paid: {
     label: 'Paid',
-    badgeClass: 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]',
-    borderClass: 'border-[#DCE3EE]',
+    badgeClass: 'border border-[#16C79A]/30 bg-[#16C79A]/15 text-[#16C79A]',
+    borderClass: 'border-[#24372E]',
   },
 };
 
@@ -98,6 +99,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
   const [section, setSection] = useState<MoneySection>('transactions');
   const [formOpen, setFormOpen] = useState(false);
   const [csvPreviewOpen, setCsvPreviewOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const formPanelRef = useRef<HTMLDivElement | null>(null);
@@ -184,9 +186,24 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       .filter((i) => !i.is_settled && i.direction === 'borrowed')
       .reduce((acc, i) => acc + i.amount, 0);
 
+    const expenseByCat = new Map<string, number>();
+    for (const tx of transactions) {
+      if (tx.type === 'expense' && tx.included_in_household_totals) {
+        expenseByCat.set(tx.category, (expenseByCat.get(tx.category) || 0) + tx.amount);
+      }
+    }
+    const categoryBreakdown = Array.from(expenseByCat.entries())
+      .map(([category, amount]) => ({
+        category,
+        amount,
+        sharePct: sharedExpenses > 0 ? Math.round((amount / sharedExpenses) * 100) : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
     return {
       sharedIncome,
       sharedExpenses,
+      netBalance: sharedIncome - sharedExpenses - activeEmiTotal - unpaidBillsTotal,
       privateCount,
       unpaidBillsTotal,
       unpaidBillsCount: unpaidBills.length,
@@ -195,6 +212,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       activeLoansCount: activeLoans.length,
       openOwedToUs,
       openWeOwe,
+      categoryBreakdown,
     };
   }, [transactions, bills, loans, ious]);
 
@@ -508,47 +526,46 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
   };
 
   const primaryCtaLabel: Record<MoneySection, string> = {
-    transactions: editingTxId ? 'Editing entry' : formOpen ? 'Close form' : 'Add entry',
-    bills: formOpen ? 'Close form' : 'Add bill',
-    loans: formOpen ? 'Close form' : 'Add loan',
+    transactions: editingTxId ? 'Editing entry' : formOpen ? 'Close form' : 'Add Transaction',
+    bills: formOpen ? 'Close form' : 'Add Bill',
+    loans: formOpen ? 'Close form' : 'Add Loan',
     ious: formOpen ? 'Close form' : 'Add IOU',
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Page Heading & Top Primary Actions */}
-      <section aria-label="Money header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-            {isCsvActive ? 'Uploaded CSV Active · Manual Ledger Below' : 'Manual Household Ledger'}
-          </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Money &amp; Commitments</h2>
-          <p className="text-sm text-[#42546D]">
-            Track daily spending, bills, loan EMIs, and family IOUs.
+    <div className="space-y-4">
+      {/* 1. Header & Actions (My-ui.docx Page 6) */}
+      <section aria-label="Money header" className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-[#E7F0EA] sm:text-2xl">Money</h2>
+          <p className="text-xs text-[#91A49A]">
+            {isCsvActive
+              ? 'Manual Household Ledger (kept separate from active CSV)'
+              : 'Track shared income, expenses, recurring bills, loans, and family IOUs.'}
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:shrink-0">
+        <div className="flex flex-wrap gap-2">
           {onOpenInputHub && (
             <button
               type="button"
               onClick={() => onOpenInputHub('upload')}
-              className="btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm"
+              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
             >
-              <Upload className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-              <span>{isCsvActive ? 'Upload new CSV' : 'Upload CSV'}</span>
+              <Upload className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+              <span>Upload CSV</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => openAddFormForSection(section)}
             aria-expanded={formOpen}
-            className="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm"
+            className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
           >
             {formOpen && !editingTxId ? (
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             )}
             <span>{primaryCtaLabel[section]}</span>
           </button>
@@ -559,15 +576,15 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {isCsvActive && unifiedAnalysis && csvSummary && (
         <section
           aria-label="Uploaded CSV notice"
-          className="card-surface border-[#0F7A55]/40 bg-[#FFFFFF] p-4 sm:p-5"
+          className="card-surface border-[#16C79A]/35 p-5"
         >
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#16C79A]">
                 <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Uploaded CSV Active: {unifiedAnalysis.session.session_name}</span>
               </div>
-              <p className="text-sm text-[#42546D] [overflow-wrap:anywhere]">
+              <p className="text-xs text-[#91A49A] [overflow-wrap:anywhere]">
                 Dashboard metrics use this CSV ({unifiedAnalysis.session.analysis_period || 'uploaded'}). Entries below stay separate in your Manual Ledger.
               </p>
             </div>
@@ -587,24 +604,24 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
             </button>
           </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-[#DCE3EE] pt-3 sm:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-[#24372E] pt-3 sm:grid-cols-3">
             <div className="card-subtle px-3.5 py-2.5">
-              <p className="text-xs text-[#42546D]">CSV Monthly Income</p>
-              <p className="text-base font-bold tabular-nums text-[#0F7A55]">
+              <p className="text-[11px] text-[#91A49A]">CSV Monthly Income</p>
+              <p className="text-base font-bold tabular-nums text-[#16C79A]">
                 {formatInr(csvSummary.cashflow.confirmed_income)}
               </p>
             </div>
             <div className="card-subtle px-3.5 py-2.5">
-              <p className="text-xs text-[#42546D]">CSV Monthly Expenses</p>
-              <p className="text-base font-bold tabular-nums text-[#0B1F3A]">
+              <p className="text-[11px] text-[#91A49A]">CSV Monthly Expenses</p>
+              <p className="text-base font-bold tabular-nums text-[#E47777]">
                 {formatInr(csvSummary.cashflow.recorded_expenses)}
               </p>
             </div>
             <div className="card-subtle px-3.5 py-2.5">
-              <p className="text-xs text-[#42546D]">CSV Available Surplus</p>
+              <p className="text-[11px] text-[#91A49A]">CSV Available Surplus</p>
               <p
                 className={`text-base font-bold tabular-nums ${
-                  csvSummary.cashflow.available_balance < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
+                  csvSummary.cashflow.available_balance < 0 ? 'text-[#E47777]' : 'text-[#16C79A]'
                 }`}
               >
                 {formatInr(csvSummary.cashflow.available_balance)}
@@ -613,32 +630,32 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
           </div>
 
           {csvPreviewOpen && csvSummary.monthly_series.length > 0 && (
-            <div className="mt-3 overflow-x-auto border-t border-[#DCE3EE] pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#42546D]">
+            <div className="mt-3 overflow-x-auto border-t border-[#24372E] pt-3">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#91A49A]">
                 Uploaded CSV Monthly Totals ({csvSummary.monthly_series.length} months)
               </p>
               <table className="w-full min-w-[460px] text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-[#DCE3EE] text-[#42546D]">
-                    <th className="py-1.5 pr-3 font-semibold">Month</th>
-                    <th className="py-1.5 pr-3 text-right font-semibold">Income</th>
-                    <th className="py-1.5 pr-3 text-right font-semibold">Expenses</th>
-                    <th className="py-1.5 pr-3 text-right font-semibold">Repayments</th>
-                    <th className="py-1.5 text-right font-semibold">Monthly Surplus</th>
+                  <tr className="border-b border-[#24372E] text-[#66796F]">
+                    <th className="py-1.5 pr-3 font-medium">Month</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Income</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Expenses</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Repayments</th>
+                    <th className="py-1.5 text-right font-medium">Monthly Surplus</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DCE3EE]/60">
+                <tbody className="divide-y divide-[#1D2E26]">
                   {csvSummary.monthly_series.map((row) => {
                     const netSurplus = row.income - row.expenses - row.repayments;
                     return (
                       <tr key={row.month}>
-                        <td className="py-1.5 pr-3 font-semibold text-[#0B1F3A]">{row.month}</td>
-                        <td className="py-1.5 pr-3 text-right text-[#0F7A55]">{formatInr(row.income)}</td>
-                        <td className="py-1.5 pr-3 text-right text-[#0B1F3A]">{formatInr(row.expenses)}</td>
-                        <td className="py-1.5 pr-3 text-right text-[#42546D]">{formatInr(row.repayments)}</td>
+                        <td className="py-1.5 pr-3 font-semibold text-[#E7F0EA]">{row.month}</td>
+                        <td className="py-1.5 pr-3 text-right text-[#16C79A]">{formatInr(row.income)}</td>
+                        <td className="py-1.5 pr-3 text-right text-[#E47777]">{formatInr(row.expenses)}</td>
+                        <td className="py-1.5 pr-3 text-right text-[#91A49A]">{formatInr(row.repayments)}</td>
                         <td
                           className={`py-1.5 text-right font-semibold ${
-                            netSurplus < 0 ? 'text-[#B91C1C]' : 'text-[#0B1F3A]'
+                            netSurplus < 0 ? 'text-[#E47777]' : 'text-[#16C79A]'
                           }`}
                         >
                           {formatInr(netSurplus)}
@@ -653,55 +670,46 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
         </section>
       )}
 
-      {/* 3. Manual Household Ledger Summary Cards */}
-      <section aria-label="Manual household ledger totals" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 3. Dark 3-Card Summary KPIs */}
+      <section aria-label="Manual household ledger totals" className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Shared Income</p>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F7A55]">
+          <p className="text-[11px] font-medium text-[#91A49A]">Shared Income</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#16C79A]">
             {formatInr(ledgerSummary.sharedIncome)}
           </p>
-          <p className="mt-1 text-xs text-[#42546D]">Included in shared totals</p>
         </div>
 
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Shared Expenses</p>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
+          <p className="text-[11px] font-medium text-[#91A49A]">Shared Expenses</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#E47777]">
             {formatInr(ledgerSummary.sharedExpenses)}
           </p>
-          <p className="mt-1 text-xs text-[#42546D]">
-            {ledgerSummary.privateCount > 0
-              ? `${ledgerSummary.privateCount} private kept separate`
-              : 'Everyday spending'}
-          </p>
+          {ledgerSummary.privateCount > 0 && (
+            <p className="mt-1 text-[11px] text-[#66796F]">{ledgerSummary.privateCount} private excluded</p>
+          )}
         </div>
 
         <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Unpaid Bills</p>
+          <p className="text-[11px] font-medium text-[#91A49A]">Net Balance</p>
           <p
-            className={`mt-1.5 text-xl font-bold tabular-nums ${
-              ledgerSummary.overdueBillsCount > 0 ? 'text-[#B91C1C]' : 'text-[#0B1F3A]'
+            className={`mt-1 text-2xl font-bold tabular-nums ${
+              ledgerSummary.netBalance < 0 ? 'text-[#E47777]' : 'text-[#E7F0EA]'
             }`}
           >
-            {formatInr(ledgerSummary.unpaidBillsTotal)}
+            {formatInr(ledgerSummary.netBalance)}
           </p>
-          <p className="mt-1 text-xs text-[#42546D]">
-            {ledgerSummary.unpaidBillsCount === 0
-              ? 'All bills marked paid'
-              : `${ledgerSummary.overdueBillsCount > 0 ? `${ledgerSummary.overdueBillsCount} overdue · ` : ''}${ledgerSummary.unpaidBillsCount} due`}
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">
+            Bills: {formatInr(ledgerSummary.unpaidBillsTotal)} · EMIs: {formatInr(ledgerSummary.activeEmiTotal)}/mo
           </p>
-        </div>
-
-        <div className="card-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Loan EMIs</p>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
-            {formatInr(ledgerSummary.activeEmiTotal)}
-          </p>
-          <p className="mt-1 text-xs text-[#42546D]">{ledgerSummary.activeLoansCount} active loan(s)</p>
         </div>
       </section>
 
-      {/* 4. Money Sub-Section Switcher */}
-      <div role="tablist" aria-label="Money sections" className="flex flex-wrap gap-2">
+      {/* 4. Money Sub-Section Tabs */}
+      <div
+        role="tablist"
+        aria-label="Money sections"
+        className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-[#24372E] bg-[#121E19] p-1"
+      >
         {(
           [
             ['transactions', `Transactions (${transactions.length})`],
@@ -724,19 +732,15 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                   resetTxForm(false);
                 }
               }}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              className={`inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 active
-                  ? 'bg-[#0B1F3A] text-[#FFFFFF]'
-                  : 'border border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A] hover:bg-[#F7F9FC]'
+                  ? 'bg-[#142921] text-[#16C79A]'
+                  : 'text-[#91A49A] hover:text-[#E7F0EA]'
               }`}
             >
               <span>{label}</span>
               {key === 'bills' && ledgerSummary.overdueBillsCount > 0 && (
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                    active ? 'bg-[#B91C1C] text-[#FFFFFF]' : 'bg-[#FEF2F2] text-[#B91C1C]'
-                  }`}
-                >
+                <span className="rounded bg-[#E47777]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#E47777]">
                   {ledgerSummary.overdueBillsCount} overdue
                 </span>
               )}
@@ -748,7 +752,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+          className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-sm text-[#E47777]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -757,18 +761,18 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
       {/* 5. Guided Contextual Entry / Edit Panel */}
       {formOpen && (
-        <div ref={formPanelRef} className="card-surface border-[#0B1F3A]/25 p-5 sm:p-6">
+        <div ref={formPanelRef} className="card-surface border-[#16C79A]/40 p-5 sm:p-6">
           {section === 'transactions' && (
             <form onSubmit={handleSaveTransaction} className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <h3 className="text-base font-bold text-[#0B1F3A]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+                <h3 className="text-base font-semibold text-[#E7F0EA]">
                   {editingTxId ? 'Edit entry' : 'New income or expense'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => resetTxForm(false)}
                   aria-label="Close transaction form"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#24372E] text-[#91A49A] hover:bg-[#172720] hover:text-[#E7F0EA]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -789,12 +793,12 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                         }
                       }
                     }}
-                    className={`min-h-[44px] rounded-lg border text-sm font-semibold capitalize transition ${
+                    className={`rounded-lg border py-2 text-xs font-semibold transition-colors ${
                       txType === t
                         ? t === 'income'
-                          ? 'border-[#0F7A55] bg-[#0F7A55] text-[#FFFFFF]'
-                          : 'border-[#0B1F3A] bg-[#0B1F3A] text-[#FFFFFF]'
-                        : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A] hover:bg-[#FFFFFF]'
+                          ? 'border-[#16C79A] bg-[#16C79A] text-[#06140F]'
+                          : 'border-[#E47777] bg-[#E47777] text-[#06140F]'
+                        : 'border-[#24372E] bg-[#172720] text-[#91A49A] hover:text-[#E7F0EA]'
                     }`}
                   >
                     {t === 'income' ? 'Income (+)' : 'Expense (-)'}
@@ -804,7 +808,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <label htmlFor="tx-amount" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="tx-amount" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Amount (INR) *
                   </label>
                   <input
@@ -821,7 +825,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="tx-category" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="tx-category" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Category
                   </label>
                   <select
@@ -839,7 +843,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="tx-date" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="tx-date" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Date
                   </label>
                   <input
@@ -853,7 +857,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="tx-member" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="tx-member" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Family Member
                   </label>
                   <select
@@ -872,7 +876,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="tx-mode" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="tx-mode" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Payment Mode
                   </label>
                   <select
@@ -890,7 +894,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="tx-desc" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="tx-desc" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Note / Description
                   </label>
                   <input
@@ -904,21 +908,21 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col gap-3 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 sm:flex-row sm:items-center sm:gap-6">
-                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-[#0B1F3A]">
+              <div className="flex flex-col gap-3 rounded-lg border border-[#24372E] bg-[#172720] p-3.5 sm:flex-row sm:items-center sm:gap-6">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#91A49A]">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#0F7A55]"
+                    className="h-4 w-4 accent-[#16C79A]"
                     checked={txRecurring}
                     onChange={(e) => setTxRecurring(e.target.checked)}
                   />
                   <span>Repeats every month</span>
                 </label>
 
-                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-[#0B1F3A]">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#91A49A]">
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#0B1F3A]"
+                    className="h-4 w-4 accent-[#16C79A]"
                     checked={txPrivate}
                     onChange={(e) => setTxPrivate(e.target.checked)}
                   />
@@ -927,10 +931,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-2 pt-1">
-                <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">
+                <button type="submit" disabled={busy} className="btn-primary px-5 py-2 text-xs">
                   {busy ? 'Saving...' : editingTxId ? 'Update Entry' : 'Save Transaction'}
                 </button>
-                <button type="button" onClick={() => resetTxForm(false)} className="btn-secondary px-4 py-2.5 text-sm">
+                <button type="button" onClick={() => resetTxForm(false)} className="btn-secondary px-4 py-2 text-xs">
                   Cancel
                 </button>
               </div>
@@ -939,13 +943,13 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
           {section === 'bills' && (
             <form onSubmit={handleCreateBill} className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <h3 className="text-base font-bold text-[#0B1F3A]">New recurring bill</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+                <h3 className="text-base font-semibold text-[#E7F0EA]">New recurring bill</h3>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
                   aria-label="Close bill form"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#24372E] text-[#91A49A] hover:bg-[#172720]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -953,7 +957,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <label htmlFor="bill-title" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="bill-title" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Bill Name *
                   </label>
                   <input
@@ -968,7 +972,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bill-amount" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="bill-amount" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Amount (INR) *
                   </label>
                   <input
@@ -984,7 +988,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bill-due" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="bill-due" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Next Due Date *
                   </label>
                   <input
@@ -998,7 +1002,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bill-frequency" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="bill-frequency" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     How Often
                   </label>
                   <select
@@ -1015,7 +1019,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bill-category" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="bill-category" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Category
                   </label>
                   <input
@@ -1029,7 +1033,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="bill-member" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="bill-member" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Responsible Member
                   </label>
                   <select
@@ -1048,10 +1052,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
               </div>
 
-              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-[#0B1F3A]">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#91A49A]">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[#0F7A55]"
+                  className="h-4 w-4 accent-[#16C79A]"
                   checked={billAutopay}
                   onChange={(e) => setBillAutopay(e.target.checked)}
                 />
@@ -1059,10 +1063,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               </label>
 
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">
+                <button type="submit" disabled={busy} className="btn-primary px-5 py-2 text-xs">
                   {busy ? 'Saving...' : 'Save Bill'}
                 </button>
-                <button type="button" onClick={() => setFormOpen(false)} className="btn-secondary px-4 py-2.5 text-sm">
+                <button type="button" onClick={() => setFormOpen(false)} className="btn-secondary px-4 py-2 text-xs">
                   Cancel
                 </button>
               </div>
@@ -1071,13 +1075,13 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
           {section === 'loans' && (
             <form onSubmit={handleCreateLoan} className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <h3 className="text-base font-bold text-[#0B1F3A]">New loan &amp; EMI</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+                <h3 className="text-base font-semibold text-[#E7F0EA]">New loan &amp; EMI</h3>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
                   aria-label="Close loan form"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#24372E] text-[#91A49A] hover:bg-[#172720]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1085,7 +1089,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <label htmlFor="loan-lender" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-lender" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Bank or Lender Name *
                   </label>
                   <input
@@ -1100,7 +1104,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-type" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-type" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Loan Type
                   </label>
                   <input
@@ -1114,7 +1118,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-member" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-member" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Borrower / Member
                   </label>
                   <select
@@ -1133,7 +1137,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-principal" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-principal" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Original Loan Amount (INR) *
                   </label>
                   <input
@@ -1149,7 +1153,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-outstanding" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-outstanding" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Balance Still Left (INR)
                   </label>
                   <input
@@ -1164,7 +1168,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-emi" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-emi" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Monthly EMI (INR) *
                   </label>
                   <input
@@ -1180,7 +1184,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-rate" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-rate" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Interest Rate (% per year) *
                   </label>
                   <input
@@ -1195,7 +1199,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-tenure" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-tenure" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Total Months *
                   </label>
                   <input
@@ -1210,7 +1214,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="loan-remaining" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="loan-remaining" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Months Remaining
                   </label>
                   <input
@@ -1226,10 +1230,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">
+                <button type="submit" disabled={busy} className="btn-primary px-5 py-2 text-xs">
                   {busy ? 'Saving...' : 'Save Loan'}
                 </button>
-                <button type="button" onClick={() => setFormOpen(false)} className="btn-secondary px-4 py-2.5 text-sm">
+                <button type="button" onClick={() => setFormOpen(false)} className="btn-secondary px-4 py-2 text-xs">
                   Cancel
                 </button>
               </div>
@@ -1238,13 +1242,13 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
           {section === 'ious' && (
             <form onSubmit={handleCreateIou} className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EE] pb-3">
-                <h3 className="text-base font-bold text-[#0B1F3A]">New family IOU</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+                <h3 className="text-base font-semibold text-[#E7F0EA]">New family IOU</h3>
                 <button
                   type="button"
                   onClick={() => setFormOpen(false)}
                   aria-label="Close IOU form"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#0B1F3A] hover:bg-[#F7F9FC]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#24372E] text-[#91A49A] hover:bg-[#172720]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1256,12 +1260,12 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                     key={dir}
                     type="button"
                     onClick={() => setIouDirection(dir)}
-                    className={`min-h-[44px] rounded-lg border px-3 text-sm font-semibold transition ${
+                    className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
                       iouDirection === dir
                         ? dir === 'lent'
-                          ? 'border-[#0F7A55] bg-[#0F7A55] text-[#FFFFFF]'
-                          : 'border-[#0B1F3A] bg-[#0B1F3A] text-[#FFFFFF]'
-                        : 'border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A] hover:bg-[#FFFFFF]'
+                          ? 'border-[#16C79A] bg-[#16C79A] text-[#06140F]'
+                          : 'border-[#E47777] bg-[#E47777] text-[#06140F]'
+                        : 'border-[#24372E] bg-[#172720] text-[#91A49A] hover:text-[#E7F0EA]'
                     }`}
                   >
                     {dir === 'lent' ? 'We Lent (Owed to us)' : 'We Borrowed (We owe)'}
@@ -1271,7 +1275,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
-                  <label htmlFor="iou-person" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="iou-person" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Person Name (Relative / Friend) *
                   </label>
                   <input
@@ -1286,7 +1290,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="iou-amount" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="iou-amount" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Amount (INR) *
                   </label>
                   <input
@@ -1302,7 +1306,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="iou-member" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="iou-member" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Household Member
                   </label>
                   <select
@@ -1321,7 +1325,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="iou-due" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="iou-due" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Expected Return Date (Optional)
                   </label>
                   <input
@@ -1334,7 +1338,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label htmlFor="iou-notes" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
+                  <label htmlFor="iou-notes" className="mb-1 block text-xs font-medium text-[#91A49A]">
                     Notes (Optional)
                   </label>
                   <input
@@ -1349,10 +1353,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">
+                <button type="submit" disabled={busy} className="btn-primary px-5 py-2 text-xs">
                   {busy ? 'Saving...' : 'Save Family IOU'}
                 </button>
-                <button type="button" onClick={() => setFormOpen(false)} className="btn-secondary px-4 py-2.5 text-sm">
+                <button type="button" onClick={() => setFormOpen(false)} className="btn-secondary px-4 py-2 text-xs">
                   Cancel
                 </button>
               </div>
@@ -1363,297 +1367,346 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
 
       {/* 6. Active Section Content */}
       {section === 'transactions' && (
-        <section aria-label="Transaction history" className="card-surface p-5 sm:p-6">
-          <div className="flex flex-col gap-4 border-b border-[#DCE3EE] pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">Transaction History</h3>
-                <p className="text-xs text-[#42546D]">
-                  Showing {filteredTransactions.length} of {transactions.length} recorded entries
-                </p>
+        <>
+          <section aria-label="Transaction history" className="card-surface p-5">
+            <div className="flex flex-col gap-3 border-b border-[#24372E] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#E7F0EA]">Transactions</h3>
+                  <p className="text-[11px] text-[#66796F]">
+                    Showing {filteredTransactions.length} of {transactions.length} recorded entries
+                  </p>
+                </div>
+
+                {hasActiveTxFilters && (
+                  <button
+                    type="button"
+                    onClick={resetTxFilters}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reset Filters</span>
+                  </button>
+                )}
               </div>
 
-              {hasActiveTxFilters && (
+              {/* Search & Inline Filter Strip (My-ui.docx Page 6) */}
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <div className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#66796F]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Search transactions"
+                    placeholder="Search description or category..."
+                    className="input-field !pl-9"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex shrink-0 rounded-lg border border-[#24372E] bg-[#172720] p-0.5" role="group" aria-label="Filter by type">
+                  {(
+                    [
+                      ['all', 'All Type'],
+                      ['expense', 'Expenses'],
+                      ['income', 'Income'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setFilterType(val)}
+                      aria-pressed={filterType === val}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        filterType === val
+                          ? 'bg-[#121E19] text-[#16C79A]'
+                          : 'text-[#91A49A] hover:text-[#E7F0EA]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   type="button"
-                  onClick={resetTxFilters}
-                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  className={`btn-secondary inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs ${
+                    filterCategory !== 'all' || filterMember !== 'all' || filterPrivacy !== 'all'
+                      ? 'border-[#16C79A]/50 text-[#16C79A]'
+                      : ''
+                  }`}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Reset Filters</span>
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Filters</span>
                 </button>
-              )}
-            </div>
-
-            {/* Search & Intuitive Filters */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-              <div className="relative lg:col-span-4">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#42546D]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  aria-label="Search transactions"
-                  placeholder="Search description, category, member..."
-                  className="input-field !pl-10"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
               </div>
 
-              <div className="flex rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-1 lg:col-span-3" role="group" aria-label="Filter by type">
-                {(
-                  [
-                    ['all', 'All'],
-                    ['expense', 'Expenses'],
-                    ['income', 'Income'],
-                  ] as const
-                ).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setFilterType(val)}
-                    aria-pressed={filterType === val}
-                    className={`min-h-[36px] flex-1 rounded-md px-2 text-xs font-semibold transition ${
-                      filterType === val
-                        ? 'bg-[#0B1F3A] text-[#FFFFFF]'
-                        : 'text-[#42546D] hover:text-[#0B1F3A]'
-                    }`}
+              {filtersOpen && (
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#24372E] bg-[#172720] p-3 sm:grid-cols-3">
+                  <select
+                    aria-label="Filter by category"
+                    className="input-field"
+                    value={filterCategory}
+                    onChange={(e) => setFilterCategory(e.target.value)}
                   >
-                    {label}
-                  </button>
-                ))}
-              </div>
+                    <option value="all">All Categories</option>
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
 
-              <div className="lg:col-span-2">
-                <select
-                  aria-label="Filter by category"
-                  className="input-field"
-                  value={filterCategory}
-                  onChange={(e) => setFilterCategory(e.target.value)}
-                >
-                  <option value="all">All Categories</option>
-                  {CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <select
+                    aria-label="Filter by household member"
+                    className="input-field"
+                    value={filterMember}
+                    onChange={(e) => setFilterMember(e.target.value)}
+                  >
+                    <option value="all">All Members</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
 
-              <div className="lg:col-span-2">
-                <select
-                  aria-label="Filter by household member"
-                  className="input-field"
-                  value={filterMember}
-                  onChange={(e) => setFilterMember(e.target.value)}
-                >
-                  <option value="all">All Members</option>
-                  {members.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="lg:col-span-1">
-                <select
-                  aria-label="Filter by privacy"
-                  className="input-field"
-                  value={filterPrivacy}
-                  onChange={(e) => setFilterPrivacy(e.target.value as PrivacyFilter)}
-                >
-                  <option value="all">Visibility: All</option>
-                  <option value="shared">Shared Only</option>
-                  <option value="private">Private Only</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {filteredTransactions.length === 0 ? (
-            <div className="mt-4 rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-8 text-center">
-              <p className="text-sm font-medium text-[#0B1F3A]">No matching transactions found.</p>
-              <p className="mt-1 text-xs text-[#42546D]">
-                {hasActiveTxFilters
-                  ? 'Try clearing your filters or search query.'
-                  : 'Record your first household income or expense using the button above.'}
-              </p>
-              {hasActiveTxFilters && (
-                <button type="button" onClick={resetTxFilters} className="btn-secondary mt-3 px-4 py-2 text-xs">
-                  Clear Filters
-                </button>
+                  <select
+                    aria-label="Filter by privacy"
+                    className="input-field"
+                    value={filterPrivacy}
+                    onChange={(e) => setFilterPrivacy(e.target.value as PrivacyFilter)}
+                  >
+                    <option value="all">Visibility: All</option>
+                    <option value="shared">Shared Only</option>
+                    <option value="private">Private Only</option>
+                  </select>
+                </div>
               )}
             </div>
-          ) : (
-            <>
-              {/* Desktop / Tablet Spacious Table */}
-              <div className="mt-4 hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm tabular-nums">
-                  <thead>
-                    <tr className="border-b border-[#DCE3EE] text-xs uppercase tracking-wide text-[#42546D]">
-                      <th className="py-2.5 pr-3 font-semibold">Date</th>
-                      <th className="py-2.5 pr-3 font-semibold">Details</th>
-                      <th className="py-2.5 pr-3 font-semibold">Member</th>
-                      <th className="py-2.5 pr-3 text-right font-semibold">Amount</th>
-                      <th className="py-2.5 text-right font-semibold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#DCE3EE]">
-                    {filteredTransactions.map((tx) => (
-                      <tr key={tx.id} className="hover:bg-[#F7F9FC]/60">
-                        <td className="whitespace-nowrap py-3 pr-3 text-xs text-[#42546D]">
-                          {formatDateShort(tx.transaction_date)}
-                        </td>
-                        <td className="py-3 pr-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-[#0B1F3A]">{tx.description || tx.category}</span>
-                            {tx.is_private && (
-                              <span className="inline-flex items-center gap-1 rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[11px] font-medium text-[#42546D]">
-                                <Lock className="h-3 w-3" aria-hidden="true" />
-                                Private
-                              </span>
-                            )}
-                            {tx.is_recurring && (
-                              <span className="inline-flex items-center gap-1 rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5 text-[11px] text-[#42546D]">
-                                <Repeat className="h-3 w-3" aria-hidden="true" />
-                                Monthly
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs text-[#42546D]">
-                            {tx.category} · {tx.payment_mode}
+
+            {filteredTransactions.length === 0 ? (
+              <div className="mt-4 rounded-lg border border-dashed border-[#24372E] bg-[#172720] p-8 text-center">
+                <p className="text-sm font-medium text-[#E7F0EA]">No matching transactions found.</p>
+                <p className="mt-1 text-xs text-[#91A49A]">
+                  {hasActiveTxFilters
+                    ? 'Try clearing your filters or search query.'
+                    : 'Record your first household income or expense using the button above.'}
+                </p>
+                {hasActiveTxFilters && (
+                  <button type="button" onClick={resetTxFilters} className="btn-secondary mt-3 px-4 py-2 text-xs">
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Desktop / Tablet Clean Transaction Table (My-ui.docx Page 6) */}
+                <div className="mt-3 hidden overflow-x-auto md:block">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-[#24372E] text-[10px] uppercase tracking-wider text-[#66796F]">
+                        <th className="py-2.5 pr-3 font-medium">Transaction</th>
+                        <th className="py-2.5 pr-3 font-medium">Category</th>
+                        <th className="py-2.5 pr-3 font-medium">Date</th>
+                        <th className="py-2.5 pr-3 text-right font-medium">Amount</th>
+                        <th className="py-2.5 text-right font-medium">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1D2E26]">
+                      {filteredTransactions.map((tx) => (
+                        <tr key={tx.id} className="transition-colors hover:bg-[#172720]/60">
+                          <td className="py-3 pr-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-[#E7F0EA]">{tx.description || tx.category}</span>
+                              {tx.is_private && (
+                                <span className="inline-flex items-center gap-1 rounded bg-[#172720] px-1.5 py-0.5 text-[10px] font-medium text-[#91A49A]">
+                                  <Lock className="h-3 w-3" aria-hidden="true" />
+                                  Private
+                                </span>
+                              )}
+                              {tx.is_recurring && (
+                                <span className="inline-flex items-center gap-1 rounded bg-[#142921] px-1.5 py-0.5 text-[10px] font-medium text-[#16C79A]">
+                                  <Repeat className="h-3 w-3" aria-hidden="true" />
+                                  Monthly
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-[#66796F]">
+                              {tx.payment_mode} · {tx.member_name || 'Shared'}
+                            </p>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span className="inline-block rounded-full border border-[#24372E] bg-[#172720] px-2.5 py-0.5 text-[11px] text-[#91A49A]">
+                              {tx.category}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap py-3 pr-3 text-[#91A49A]">
+                            {formatDateShort(tx.transaction_date)}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap py-3 pr-3 text-right font-semibold ${
+                              tx.type === 'income' ? 'text-[#16C79A]' : 'text-[#E47777]'
+                            }`}
+                          >
+                            {tx.type === 'income' ? '+' : '-'}
+                            {formatInr(tx.amount)}
+                          </td>
+                          <td className="whitespace-nowrap py-3 text-right">
+                            <div className="inline-flex gap-1">
+                              <button
+                                type="button"
+                                onClick={() => startEditTx(tx)}
+                                aria-label={`Edit ${tx.description || tx.category}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#91A49A] hover:bg-[#172720] hover:text-[#E7F0EA]"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPendingDelete({
+                                    kind: 'transactions',
+                                    id: tx.id,
+                                    label: tx.description || tx.category,
+                                  })
+                                }
+                                aria-label={`Delete ${tx.description || tx.category}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#E47777] hover:bg-[#E47777]/15"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Card List */}
+                <ul className="mt-4 space-y-3 md:hidden">
+                  {filteredTransactions.map((tx) => (
+                    <li key={tx.id} className="card-subtle p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#E7F0EA] [overflow-wrap:anywhere]">
+                            {tx.description || tx.category}
                           </p>
-                        </td>
-                        <td className="py-3 pr-3 text-xs text-[#42546D]">{tx.member_name || 'Shared'}</td>
-                        <td
-                          className={`whitespace-nowrap py-3 pr-3 text-right font-bold ${
-                            tx.type === 'income' ? 'text-[#0F7A55]' : 'text-[#0B1F3A]'
+                          <p className="mt-0.5 text-xs text-[#66796F]">
+                            {formatDateShort(tx.transaction_date)} · {tx.category} · {tx.payment_mode}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-sm font-bold tabular-nums ${
+                            tx.type === 'income' ? 'text-[#16C79A]' : 'text-[#E47777]'
                           }`}
                         >
                           {tx.type === 'income' ? '+' : '-'}
                           {formatInr(tx.amount)}
-                        </td>
-                        <td className="whitespace-nowrap py-3 text-right">
-                          <div className="inline-flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => startEditTx(tx)}
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#0B1F3A] hover:bg-[#F7F9FC]"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPendingDelete({
-                                  kind: 'transactions',
-                                  id: tx.id,
-                                  label: tx.description || tx.category,
-                                })
-                              }
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Delete
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile Card List (Zero Horizontal Overflow) */}
-              <ul className="mt-4 space-y-3 md:hidden">
-                {filteredTransactions.map((tx) => (
-                  <li key={tx.id} className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC]/60 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-[#0B1F3A] [overflow-wrap:anywhere]">
-                          {tx.description || tx.category}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#42546D]">
-                          {formatDateShort(tx.transaction_date)} · {tx.category} · {tx.payment_mode}
-                        </p>
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 text-sm font-bold tabular-nums ${
-                          tx.type === 'income' ? 'text-[#0F7A55]' : 'text-[#0B1F3A]'
-                        }`}
-                      >
-                        {tx.type === 'income' ? '+' : '-'}
-                        {formatInr(tx.amount)}
+
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#91A49A]">
+                        <span className="rounded-full border border-[#24372E] bg-[#121E19] px-2.5 py-0.5">
+                          {tx.member_name || 'Shared'}
+                        </span>
+                        {tx.is_private && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#24372E] bg-[#121E19] px-2.5 py-0.5 font-medium text-[#E7F0EA]">
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                            Private
+                          </span>
+                        )}
+                        {tx.is_recurring && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#142921] px-2.5 py-0.5 font-medium text-[#16C79A]">
+                            <Repeat className="h-3 w-3" aria-hidden="true" />
+                            Monthly
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#24372E] pt-3">
+                        <button
+                          type="button"
+                          onClick={() => startEditTx(tx)}
+                          className="btn-secondary inline-flex min-h-[38px] items-center justify-center gap-1.5 text-xs"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingDelete({
+                              kind: 'transactions',
+                              id: tx.id,
+                              label: tx.description || tx.category,
+                            })
+                          }
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#24372E] bg-[#121E19] text-xs font-semibold text-[#E47777] hover:border-[#E47777]/50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+
+          {/* Spending Breakdown Category Cards (My-ui.docx Page 6) */}
+          {ledgerSummary.categoryBreakdown.length > 0 && (
+            <section aria-label="Spending breakdown by category" className="card-surface space-y-4 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#E7F0EA]">Spending Breakdown</h3>
+                <span className="text-[11px] text-[#66796F]">
+                  {ledgerSummary.categoryBreakdown.length} categories
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {ledgerSummary.categoryBreakdown.map((item) => (
+                  <div key={item.category} className="card-subtle space-y-2 p-3.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-[#E7F0EA]">{item.category}</span>
+                      <span className="shrink-0 tabular-nums text-[#91A49A]">
+                        <strong className="text-[#E7F0EA]">{formatInr(item.amount)}</strong>{' '}
+                        <span className="text-[10px] text-[#66796F]">{item.sharePct}%</span>
                       </span>
                     </div>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#42546D]">
-                      <span className="rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5">
-                        {tx.member_name || 'Shared'}
-                      </span>
-                      {tx.is_private && (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5 font-medium text-[#0B1F3A]">
-                          <Lock className="h-3 w-3" aria-hidden="true" />
-                          Private
-                        </span>
-                      )}
-                      {tx.is_recurring && (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5">
-                          <Repeat className="h-3 w-3" aria-hidden="true" />
-                          Monthly
-                        </span>
-                      )}
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-[#121E19]">
+                      <div
+                        className="h-full rounded-full bg-[#16C79A]"
+                        style={{ width: `${Math.min(100, Math.max(4, item.sharePct))}%` }}
+                      />
                     </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[#DCE3EE] pt-3">
-                      <button
-                        type="button"
-                        onClick={() => startEditTx(tx)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] text-xs font-semibold text-[#0B1F3A]"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingDelete({
-                            kind: 'transactions',
-                            id: tx.id,
-                            label: tx.description || tx.category,
-                          })
-                        }
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] text-xs font-semibold text-[#B91C1C]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Delete
-                      </button>
-                    </div>
-                  </li>
+                  </div>
                 ))}
-              </ul>
-            </>
+              </div>
+            </section>
           )}
-        </section>
+        </>
       )}
 
       {section === 'bills' && (
-        <section aria-label="Household bills and reminders" className="card-surface p-5 sm:p-6">
+        <section aria-label="Household bills and reminders" className="card-surface p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-[#0B1F3A]">Household Bills</h3>
-            <span className="text-xs font-semibold text-[#42546D] tabular-nums">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Household Bills</h3>
+            <span className="rounded-full border border-[#24372E] bg-[#172720] px-2.5 py-0.5 text-xs font-semibold text-[#91A49A] tabular-nums">
               {ledgerSummary.unpaidBillsCount} unpaid · {formatInr(ledgerSummary.unpaidBillsTotal)}
             </span>
           </div>
 
           {bills.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-8 text-center">
-              <p className="text-sm font-medium text-[#0B1F3A]">No recurring bills recorded yet.</p>
-              <p className="mt-1 text-xs text-[#42546D]">Add rent, utility, broadband, or society maintenance reminders.</p>
+            <div className="rounded-lg border border-dashed border-[#24372E] bg-[#172720] p-8 text-center">
+              <p className="text-sm font-medium text-[#E7F0EA]">No recurring bills recorded yet.</p>
+              <p className="mt-1 text-xs text-[#91A49A]">Add rent, utility, broadband, or society maintenance reminders.</p>
             </div>
           ) : (
             <ul className="space-y-3">
@@ -1663,28 +1716,28 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 return (
                   <li
                     key={bill.id}
-                    className={`flex flex-col justify-between gap-3 rounded-xl border bg-[#FFFFFF] p-4 sm:flex-row sm:items-center ${styleMeta.borderClass}`}
+                    className={`flex flex-col justify-between gap-3 rounded-lg border bg-[#172720] p-4 sm:flex-row sm:items-center ${styleMeta.borderClass}`}
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="font-semibold text-[#0B1F3A]">{bill.title}</h4>
-                        <span className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${styleMeta.badgeClass}`}>
+                        <h4 className="font-semibold text-[#E7F0EA]">{bill.title}</h4>
+                        <span className={`rounded px-2 py-0.5 text-[11px] font-semibold ${styleMeta.badgeClass}`}>
                           {styleMeta.label}
                         </span>
                         {bill.is_autopay && (
-                          <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[11px] text-[#42546D]">
+                          <span className="rounded bg-[#121E19] px-2 py-0.5 text-[11px] text-[#91A49A]">
                             Auto-pay
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-[#42546D]">
+                      <p className="text-xs text-[#66796F]">
                         {bill.category} · {bill.frequency} · Due {formatDateShort(bill.next_due_date)}
                         {ownerName ? ` · ${ownerName}` : ''}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-                      <span className="text-base font-bold tabular-nums text-[#0B1F3A]">
+                      <span className="text-base font-bold tabular-nums text-[#E7F0EA]">
                         {formatInr(bill.amount)}
                       </span>
                       <div className="flex items-center gap-2">
@@ -1692,10 +1745,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                           type="button"
                           disabled={busy}
                           onClick={() => handleToggleBillStatus(bill)}
-                          className={`min-h-[44px] rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                          className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                             bill.status === 'paid'
-                              ? 'bg-[#0F7A55] text-[#FFFFFF] hover:bg-[#0B6143]'
-                              : 'border border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A] hover:bg-[#FFFFFF]'
+                              ? 'border border-[#16C79A]/30 bg-[#16C79A]/15 text-[#16C79A]'
+                              : 'btn-secondary'
                           }`}
                         >
                           {bill.status === 'paid' ? 'Paid ✓' : 'Mark Paid'}
@@ -1704,7 +1757,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                           type="button"
                           disabled={busy}
                           onClick={() => setPendingDelete({ kind: 'bills', id: bill.id, label: bill.title })}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#24372E] bg-[#121E19] px-3 py-1.5 text-xs font-medium text-[#E47777] hover:border-[#E47777]/50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Delete
@@ -1720,18 +1773,18 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       )}
 
       {section === 'loans' && (
-        <section aria-label="Active and closed loans" className="card-surface p-5 sm:p-6">
+        <section aria-label="Active and closed loans" className="card-surface p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-[#0B1F3A]">Loans &amp; EMIs</h3>
-            <span className="text-xs font-semibold text-[#42546D] tabular-nums">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Loans &amp; EMIs</h3>
+            <span className="rounded-full border border-[#16C79A]/30 bg-[#16C79A]/15 px-2.5 py-0.5 text-xs font-semibold text-[#16C79A] tabular-nums">
               Active EMIs: {formatInr(ledgerSummary.activeEmiTotal)}/mo
             </span>
           </div>
 
           {loans.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-8 text-center">
-              <p className="text-sm font-medium text-[#0B1F3A]">No loans or EMIs recorded.</p>
-              <p className="mt-1 text-xs text-[#42546D]">Add home, vehicle, education, or personal loans to include their EMIs.</p>
+            <div className="rounded-lg border border-dashed border-[#24372E] bg-[#172720] p-8 text-center">
+              <p className="text-sm font-medium text-[#E7F0EA]">No loans or EMIs recorded.</p>
+              <p className="mt-1 text-xs text-[#91A49A]">Add home, vehicle, education, or personal loans to include their EMIs.</p>
             </div>
           ) : (
             <ul className="space-y-4">
@@ -1743,47 +1796,47 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                     : 0;
                 const borrowerName = loan.member_id ? memberNameById.get(loan.member_id) : null;
                 return (
-                  <li key={loan.id} className="rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 sm:p-5">
+                  <li key={loan.id} className="card-subtle p-5">
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="font-bold text-[#0B1F3A]">
+                          <h4 className="font-semibold text-[#E7F0EA]">
                             {loan.lender_name} · {loan.loan_type}
                           </h4>
                           <span
-                            className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
                               loan.status === 'active'
-                                ? 'border-[#0B1F3A]/20 bg-[#F7F9FC] text-[#0B1F3A]'
-                                : 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]'
+                                ? 'bg-[#D9B66F]/15 text-[#D9B66F]'
+                                : 'bg-[#16C79A]/15 text-[#16C79A]'
                             }`}
                           >
                             {loan.status === 'active' ? 'Active' : 'Closed'}
                           </span>
                         </div>
-                        <p className="text-xs text-[#42546D]">
+                        <p className="text-xs text-[#91A49A]">
                           {loan.annual_interest_rate}% interest p.a. · {loan.remaining_months} of {loan.tenure_months} months left
                           {borrowerName ? ` · ${borrowerName}` : ''}
                         </p>
                       </div>
 
                       <div className="tabular-nums sm:text-right">
-                        <p className="text-base font-bold text-[#0B1F3A]">EMI: {formatInr(loan.emi_amount)}/mo</p>
-                        <p className="text-xs text-[#42546D]">
+                        <p className="text-base font-bold text-[#E7F0EA]">EMI: {formatInr(loan.emi_amount)}/mo</p>
+                        <p className="text-xs text-[#91A49A]">
                           Balance left: {formatInr(loan.outstanding_principal)}
                         </p>
                       </div>
                     </div>
 
                     <div className="mt-3 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs text-[#42546D] tabular-nums">
+                      <div className="flex items-center justify-between text-xs text-[#91A49A] tabular-nums">
                         <span>Principal repaid ({repaidPct}%)</span>
                         <span>
                           {formatInr(repaidAmount)} of {formatInr(loan.principal_amount)}
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#DCE3EE]">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#121E19]">
                         <div
-                          className="h-full rounded-full bg-[#0F7A55] transition-all"
+                          className="h-full rounded-full bg-[#16C79A] transition-all"
                           style={{ width: `${repaidPct}%` }}
                         />
                       </div>
@@ -1794,7 +1847,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => handleToggleLoanStatus(loan)}
-                        className="btn-secondary min-h-[44px] px-3.5 py-2 text-xs font-semibold"
+                        className="btn-secondary px-3 py-1.5 text-xs font-semibold"
                       >
                         {loan.status === 'active' ? 'Mark Closed' : 'Reopen Loan'}
                       </button>
@@ -1802,7 +1855,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => setPendingDelete({ kind: 'loans', id: loan.id, label: loan.lender_name })}
-                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-3.5 py-2 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#24372E] bg-[#121E19] px-3 py-1.5 text-xs font-medium text-[#E47777] hover:border-[#E47777]/50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Delete
@@ -1817,23 +1870,23 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
       )}
 
       {section === 'ious' && (
-        <section aria-label="Family IOUs ledger" className="card-surface p-5 sm:p-6">
-          <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
-            <h3 className="text-base font-bold text-[#0B1F3A]">Family IOUs</h3>
-            <div className="flex flex-wrap gap-3 text-xs tabular-nums">
-              <span className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-1.5 font-semibold text-[#0F7A55]">
+        <section aria-label="Family IOUs ledger" className="card-surface p-5">
+          <div className="mb-4 flex flex-col justify-between gap-3 border-b border-[#24372E] pb-4 sm:flex-row sm:items-center">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Family IOUs</h3>
+            <div className="flex flex-wrap gap-2 text-xs tabular-nums">
+              <span className="rounded border border-[#16C79A]/30 bg-[#16C79A]/15 px-3 py-1 font-semibold text-[#16C79A]">
                 Owed to us: {formatInr(ledgerSummary.openOwedToUs)}
               </span>
-              <span className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-1.5 font-semibold text-[#B91C1C]">
+              <span className="rounded border border-[#E47777]/30 bg-[#E47777]/15 px-3 py-1 font-semibold text-[#E47777]">
                 We owe: {formatInr(ledgerSummary.openWeOwe)}
               </span>
             </div>
           </div>
 
           {ious.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-8 text-center">
-              <p className="text-sm font-medium text-[#0B1F3A]">No family IOUs recorded.</p>
-              <p className="mt-1 text-xs text-[#42546D]">Record friendly loans given or received so nothing is forgotten.</p>
+            <div className="rounded-lg border border-dashed border-[#24372E] bg-[#172720] p-8 text-center">
+              <p className="text-sm font-medium text-[#E7F0EA]">No family IOUs recorded.</p>
+              <p className="mt-1 text-xs text-[#91A49A]">Record friendly loans given or received so nothing is forgotten.</p>
             </div>
           ) : (
             <ul className="space-y-3">
@@ -1842,14 +1895,14 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                 return (
                   <li
                     key={iou.id}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 sm:flex-row sm:items-center"
+                    className="card-subtle flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center"
                   >
                     <div className="min-w-0 space-y-1">
-                      <p className="font-semibold text-[#0B1F3A]">
+                      <p className="font-semibold text-[#E7F0EA]">
                         {iou.direction === 'lent' ? 'Lent to ' : 'Borrowed from '}
                         {iou.counterparty_name}
                       </p>
-                      <p className="text-xs text-[#42546D]">
+                      <p className="text-xs text-[#91A49A]">
                         {iou.due_date ? `Due ${formatDateShort(iou.due_date)}` : 'No due date'}
                         {linkedMember ? ` · ${linkedMember}` : ''}
                         {iou.notes ? ` · ${iou.notes}` : ''}
@@ -1860,10 +1913,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                       <span
                         className={`text-base font-bold tabular-nums ${
                           iou.is_settled
-                            ? 'text-[#42546D] line-through'
+                            ? 'text-[#66796F] line-through'
                             : iou.direction === 'lent'
-                              ? 'text-[#0F7A55]'
-                              : 'text-[#B91C1C]'
+                              ? 'text-[#16C79A]'
+                              : 'text-[#E47777]'
                         }`}
                       >
                         {formatInr(iou.amount)}
@@ -1873,10 +1926,10 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                           type="button"
                           disabled={busy}
                           onClick={() => handleToggleIouSettled(iou)}
-                          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                             iou.is_settled
-                              ? 'bg-[#0F7A55] text-[#FFFFFF] hover:bg-[#0B6143]'
-                              : 'border border-[#DCE3EE] bg-[#F7F9FC] text-[#0B1F3A] hover:bg-[#FFFFFF]'
+                              ? 'border border-[#16C79A]/30 bg-[#16C79A]/15 text-[#16C79A]'
+                              : 'btn-secondary'
                           }`}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1888,7 +1941,7 @@ export const MoneyTab: React.FC<MoneyTabProps> = ({
                           onClick={() =>
                             setPendingDelete({ kind: 'ious', id: iou.id, label: iou.counterparty_name })
                           }
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#B91C1C] hover:bg-[#FEF2F2]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#24372E] bg-[#121E19] px-3 py-1.5 text-xs font-medium text-[#E47777] hover:border-[#E47777]/50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Delete

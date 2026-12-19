@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Legend,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, CalendarClock, PlusCircle, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Plus, Target, Trash2, Upload } from 'lucide-react';
 import { formatDateShort, formatInr, formatInrCompact } from '../lib/format';
 import type { HouseholdSummary, MainTab, Transaction, UnifiedAnalysisResponse } from '../types/finance';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -27,7 +26,7 @@ interface HomeTabProps {
   onOpenInputHub: (mode: 'choose' | 'upload') => void;
 }
 
-const CHART_COLORS = ['#0F7A55', '#0B1F3A', '#42546D', '#5C7B6F', '#7C8FA6', '#B8C5D9'];
+const CHART_PALETTE = ['#16C79A', '#26A982', '#D9B66F', '#E47777', '#5EEAD4', '#66796F'];
 
 export const HomeTab: React.FC<HomeTabProps> = ({
   summary,
@@ -40,7 +39,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 }) => {
   const [txToDelete, setTxToDelete] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [chartView, setChartView] = useState<'cashflow' | 'categories'>('cashflow');
+  const [chartMode, setChartMode] = useState<'trend' | 'compare'>('trend');
 
   const confirmDelete = async () => {
     if (!txToDelete) return;
@@ -57,8 +56,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   if (!activeSummary) {
     return (
-      <div className="card-surface p-8 text-center">
-        <h2 className="text-base font-semibold text-[#0B1F3A]">Loading household summary...</h2>
+      <div className="card-surface p-8 text-center text-sm text-[#91A49A]">
+        Loading household summary...
       </div>
     );
   }
@@ -68,379 +67,470 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   const isCsvActive = unifiedAnalysis?.session.data_source === 'csv_upload';
   const hasAnyTransactions = isCsvActive ? monthly_series.length > 0 : recentTransactions.length > 0;
   const isNegativeBalance = cashflow.available_balance < 0;
+  const stabilityScore = unifiedAnalysis?.stability_assessment?.overall_score;
+  const overdueCount = upcoming_commitments.filter((c) => c.status.toLowerCase() === 'overdue').length;
+  const totalCategoryAmount = category_spending.reduce((sum, item) => sum + item.amount, 0);
 
   return (
-    <div className="space-y-6">
-      {/* 1. Greeting & Primary Action */}
-      <section aria-label="Household greeting" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55] [overflow-wrap:anywhere]">
-            {isCsvActive
-              ? `Uploaded CSV · ${unifiedAnalysis?.session.session_name}`
-              : `Household Summary · ${activeSummary.period_label}`}
-          </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A] [overflow-wrap:anywhere]">{displayHouseholdName}</h2>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => (isCsvActive ? onOpenInputHub('upload') : onNavigate('Money'))}
-          className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
-        >
-          <PlusCircle className="h-4 w-4" aria-hidden="true" />
-          <span>{isCsvActive ? 'Upload CSV' : 'Add entry'}</span>
-        </button>
-      </section>
-
-      {/* 2. Primary Financial Hierarchy: Money Left This Month + Supporting Income/Expenses */}
-      <section aria-label="Monthly household money summary" className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Primary Focal Metric */}
-        <div className="card-surface flex flex-col justify-between p-6 lg:col-span-6">
-          <div>
-            <p className="text-sm font-semibold text-[#42546D]">Money left this month</p>
-            <p
-              className={`mt-2 text-3xl font-bold tabular-nums sm:text-4xl ${
-                isNegativeBalance ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
-              }`}
-            >
-              {formatInr(cashflow.available_balance)}
+    <div className="space-y-4">
+      {/* 1. Greeting & Compact Action Pills (My-ui.docx Page 1) */}
+      <section aria-label="Household summary header" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold tracking-tight text-[#E7F0EA] [overflow-wrap:anywhere] sm:text-2xl">
+              {displayHouseholdName}
+            </h2>
+            <p className="text-xs text-[#91A49A]">
+              {isCsvActive
+                ? `${unifiedAnalysis?.session.session_name} · ${unifiedAnalysis?.session.analysis_period || 'Uploaded'}`
+                : `Your household finances at a glance · ${activeSummary.period_label}`}
             </p>
-            <p className="mt-2 text-sm text-[#42546D]">After expenses, EMIs, and bills.</p>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EE] pt-3 text-xs text-[#42546D]">
-            <span>
-              EMIs &amp; bills:{' '}
-              <strong className="tabular-nums text-[#0B1F3A]">{formatInr(cashflow.total_commitments)}</strong>
-            </span>
-            {activeSummary.private_entries_excluded_count > 0 && (
-              <span>{activeSummary.private_entries_excluded_count} private entry kept separate</span>
-            )}
-          </div>
-        </div>
-
-        {/* Supporting Secondary Figures */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-6">
-          <div className="card-surface flex flex-col justify-between p-5">
-            <div>
-              <p className="text-sm font-semibold text-[#42546D]">Total household income</p>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[#0B1F3A]">
-                {formatInr(cashflow.confirmed_income)}
-              </p>
-            </div>
-            <p className="mt-3 text-xs text-[#42546D]">Shared monthly income</p>
           </div>
 
-          <div className="card-surface flex flex-col justify-between p-5">
-            <div>
-              <p className="text-sm font-semibold text-[#42546D]">Total recorded expenses</p>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[#0B1F3A]">
-                {formatInr(cashflow.recorded_expenses)}
-              </p>
-            </div>
-            <p className="mt-3 text-xs text-[#42546D]">Before EMIs &amp; bills</p>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Single Meaningful Spending / Cash-Flow Visualization */}
-      <section aria-label="Monthly spending overview" className="card-surface p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-bold text-[#0B1F3A]">
-            {chartView === 'cashflow' ? 'Income vs. Spending' : 'Spending by Category'}
-          </h3>
-
-          <div
-            role="group"
-            aria-label="Chart view toggle"
-            className="inline-flex rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-1"
-          >
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setChartView('cashflow')}
-              aria-pressed={chartView === 'cashflow'}
-              className={`min-h-[44px] rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                chartView === 'cashflow'
-                  ? 'bg-[#0B1F3A] text-[#FFFFFF]'
-                  : 'text-[#0B1F3A] hover:bg-[#FFFFFF]'
-              }`}
+              onClick={() => onNavigate('Money')}
+              className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
             >
-              Income vs. Spending
+              <Plus className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+              <span>Add Entry</span>
             </button>
             <button
               type="button"
-              onClick={() => setChartView('categories')}
-              aria-pressed={chartView === 'categories'}
-              className={`min-h-[44px] rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                chartView === 'categories'
-                  ? 'bg-[#0B1F3A] text-[#FFFFFF]'
-                  : 'text-[#0B1F3A] hover:bg-[#FFFFFF]'
+              onClick={() => onOpenInputHub('upload')}
+              className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
+            >
+              <Upload className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+              <span>Upload CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('Goals')}
+              className="btn-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs"
+            >
+              <Target className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+              <span>Set Goal</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 2. Chronos Financial Vision Hero Strip */}
+        <div
+          aria-label="Financial vision banner"
+          className={`hero-banner-emerald flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center ${
+            isNegativeBalance || overdueCount > 0 ? 'border-[#E47777]/45' : ''
+          }`}
+        >
+          <div className="flex items-center gap-2.5 text-xs text-[#91A49A]">
+            {(isNegativeBalance || overdueCount > 0) && (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#E47777]" aria-hidden="true" />
+            )}
+            <div className="min-w-0">
+              <span className="font-semibold text-[#E7F0EA]">Chronos: Your Financial Vision</span>
+              <span className="mx-2 text-[#66796F]">·</span>
+              {isNegativeBalance ? (
+                <span className="font-medium text-[#E47777]">
+                  Deficit of {formatInr(Math.abs(cashflow.available_balance))}: spending and commitments exceed income.
+                </span>
+              ) : overdueCount > 0 ? (
+                <span className="font-medium text-[#D9B66F]">
+                  {overdueCount} overdue bill(s) need payment · Available balance {formatInr(cashflow.available_balance)}.
+                </span>
+              ) : (
+                <span>
+                  <strong className="text-[#16C79A]">{formatInr(cashflow.available_balance)}</strong> left after expenses and EMIs
+                  {stabilityScore !== null && stabilityScore !== undefined ? ` · Stability ${stabilityScore}/100` : ''}.
+                </span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenForecasting}
+            className="btn-secondary inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#16C79A]"
+          >
+            <span>Open Forecast</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+
+      {/* 3. 4 Compact Dark Metric Cards */}
+      <section aria-label="Monthly household money summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="card-surface p-4">
+          <p className="text-[11px] font-medium text-[#91A49A]">Available Balance</p>
+          <p
+            className={`mt-1.5 text-xl font-bold tabular-nums sm:text-2xl ${
+              isNegativeBalance ? 'text-[#E47777]' : 'text-[#16C79A]'
+            }`}
+          >
+            {formatInr(cashflow.available_balance)}
+          </p>
+          <p className="mt-1 text-[11px] text-[#66796F]">
+            <span
+              className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                isNegativeBalance ? 'bg-[#E47777]/15 text-[#E47777]' : 'bg-[#16C79A]/15 text-[#16C79A]'
               }`}
             >
-              By Category
+              {isNegativeBalance ? 'Deficit' : '+ Net surplus'}
+            </span>
+            After commitments
+          </p>
+        </div>
+
+        <div className="card-surface p-4">
+          <p className="text-[11px] font-medium text-[#91A49A]">Income</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#E7F0EA] sm:text-2xl">
+            {formatInr(cashflow.confirmed_income)}
+          </p>
+          <p className="mt-1 text-[11px] text-[#66796F]">Confirmed shared income</p>
+        </div>
+
+        <div className="card-surface p-4">
+          <p className="text-[11px] font-medium text-[#91A49A]">Expenses</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#E47777] sm:text-2xl">
+            {formatInr(cashflow.recorded_expenses)}
+          </p>
+          <p className="mt-1 text-[11px] text-[#66796F]">Recorded spending</p>
+        </div>
+
+        <div className="card-surface p-4">
+          <p className="text-[11px] font-medium text-[#91A49A]">Commitments</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#E7F0EA] sm:text-2xl">
+            {formatInr(cashflow.total_commitments)}
+          </p>
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">
+            EMIs {formatInr(cashflow.monthly_loan_emis)} · Bills {formatInr(cashflow.upcoming_bill_commitments)}
+          </p>
+        </div>
+      </section>
+
+      {/* 4. Full-Width Spending Trend / Compare Chart (My-ui.docx Page 1) */}
+      <section className="card-surface p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">
+              {chartMode === 'trend' ? 'Spending Trend' : 'Income vs. Expenses'}
+            </h3>
+            <p className="text-[11px] text-[#66796F]">
+              {chartMode === 'trend'
+                ? 'Recorded monthly expenses over time'
+                : 'Monthly confirmed income, expenses, and EMIs'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Dashboard chart view"
+              className="inline-flex rounded-lg border border-[#24372E] bg-[#172720] p-0.5"
+            >
+              {(
+                [
+                  ['trend', 'Trend'],
+                  ['compare', 'Compare'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setChartMode(mode)}
+                  aria-pressed={chartMode === mode}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    chartMode === mode
+                      ? 'bg-[#121E19] text-[#16C79A]'
+                      : 'text-[#91A49A] hover:text-[#E7F0EA]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={onOpenForecasting}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#16C79A] hover:underline"
+            >
+              <span>Open Forecast</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         <p className="sr-only">
-          Monthly income is {formatInr(cashflow.confirmed_income)}, recorded expenses are{' '}
-          {formatInr(cashflow.recorded_expenses)}, commitments are {formatInr(cashflow.total_commitments)}, and money
-          left this month is {formatInr(cashflow.available_balance)}.
+          Monthly income {formatInr(cashflow.confirmed_income)}, expenses {formatInr(cashflow.recorded_expenses)}, commitments{' '}
+          {formatInr(cashflow.total_commitments)}, available balance {formatInr(cashflow.available_balance)}.
         </p>
 
         {!hasAnyTransactions ? (
-          <div className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-6 text-center">
-            <p className="text-base font-semibold text-[#0B1F3A]">No transactions recorded yet</p>
-            <p className="mt-1 max-w-sm text-sm text-[#42546D]">
-              Record your household income and expenses in Money, or upload a CSV dataset to see your monthly summary.
-            </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-              <button type="button" onClick={() => onNavigate('Money')} className="btn-primary px-4 py-2 text-sm">
-                Go to Money
+          <div className="flex h-56 flex-col items-center justify-center rounded-lg border border-dashed border-[#24372E] bg-[#172720] p-5 text-center">
+            <p className="text-xs font-medium text-[#91A49A]">No transactions recorded yet.</p>
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={() => onNavigate('Money')} className="btn-primary px-3 py-1.5 text-xs">
+                Add Entry
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenInputHub('upload')}
-                className="btn-secondary px-4 py-2 text-sm"
-              >
+              <button type="button" onClick={() => onOpenInputHub('upload')} className="btn-secondary px-3 py-1.5 text-xs">
                 Upload CSV
               </button>
             </div>
           </div>
-        ) : chartView === 'cashflow' ? (
-          <div className="h-64 w-full" aria-label="Bar chart of monthly income, expenses, and loan repayments">
+        ) : chartMode === 'trend' ? (
+          <div className="h-56 w-full" aria-label="Monthly spending trend area chart">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthly_series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" vertical={false} />
-                <XAxis dataKey="month" stroke="#42546D" fontSize={12} tickLine={false} />
+              <AreaChart data={monthly_series} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="spendwiseEmeraldArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#16C79A" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#16C79A" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#24372E" vertical={false} />
+                <XAxis dataKey="month" stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis
-                  stroke="#42546D"
-                  fontSize={12}
+                  stroke="#66796F"
+                  fontSize={11}
                   tickLine={false}
+                  axisLine={false}
                   tickFormatter={(v) => formatInrCompact(Number(v))}
                 />
                 <Tooltip
                   formatter={(val: number) => formatInr(val)}
-                  contentStyle={{ borderRadius: '0.5rem', borderColor: '#DCE3EE', fontSize: '13px' }}
+                  cursor={{ stroke: '#24372E', strokeWidth: 1 }}
+                  contentStyle={{
+                    backgroundColor: '#121E19',
+                    borderColor: '#24372E',
+                    borderRadius: '0.5rem',
+                    color: '#E7F0EA',
+                    fontSize: '12px',
+                  }}
+                  labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                  itemStyle={{ color: '#E7F0EA' }}
                 />
-                <Legend wrapperStyle={{ fontSize: '13px' }} />
-                <Bar dataKey="income" name="Income" fill="#0F7A55" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Expenses" fill="#0B1F3A" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="repayments" name="Loan EMIs" fill="#7C8FA6" radius={[4, 4, 0, 0]} />
-              </BarChart>
+                <Area
+                  type="monotone"
+                  dataKey="expenses"
+                  name="Expenses"
+                  stroke="#16C79A"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#spendwiseEmeraldArea)"
+                  dot={{ r: 3, fill: '#16C79A', stroke: '#080F0D', strokeWidth: 1.5 }}
+                />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
-        ) : category_spending.length === 0 ? (
-          <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-[#DCE3EE] bg-[#F7F9FC] text-sm text-[#42546D]">
-            No category expenses recorded yet.
-          </div>
         ) : (
-          <div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-2">
-            <div className="h-60 w-full" aria-label="Donut chart of household spending by category">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={category_spending}
-                    dataKey="amount"
-                    nameKey="category"
-                    innerRadius={52}
-                    outerRadius={86}
-                    paddingAngle={2}
-                  >
-                    {category_spending.map((entry, idx) => (
-                      <Cell key={entry.category} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(val: number) => formatInr(val)} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <ul className="space-y-2.5 text-sm">
-              {category_spending.slice(0, 6).map((c, idx) => (
-                <li key={c.category} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 truncate">
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
-                    />
-                    <span className="truncate font-medium text-[#0B1F3A]">{c.category}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums text-[#0B1F3A]">{formatInr(c.amount)}</span>
-                </li>
-              ))}
-            </ul>
+          <div className="h-56 w-full" aria-label="Monthly income and expenses bar chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={monthly_series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#24372E" vertical={false} />
+                <XAxis dataKey="month" stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis
+                  stroke="#66796F"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v) => formatInrCompact(Number(v))}
+                />
+                <Tooltip
+                  formatter={(val: number) => formatInr(val)}
+                  cursor={{ fill: 'rgba(22, 199, 154, 0.08)' }}
+                  contentStyle={{
+                    backgroundColor: '#121E19',
+                    borderColor: '#24372E',
+                    borderRadius: '0.5rem',
+                    color: '#E7F0EA',
+                    fontSize: '12px',
+                  }}
+                  labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                  itemStyle={{ color: '#E7F0EA' }}
+                />
+                <Legend wrapperStyle={{ fontSize: '11px', color: '#91A49A' }} />
+                <Bar dataKey="income" name="Income" fill="#16C79A" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="expenses" name="Expenses" fill="#E47777" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="repayments" name="EMIs" fill="#D9B66F" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         )}
       </section>
 
-      {/* 4. Upcoming Payments + Small Recent Activity Preview (with Delete confirmation preserved) */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Upcoming Payments */}
-        <div className="card-surface flex flex-col justify-between p-5">
-          <div>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[#0B1F3A]">Upcoming payments</h3>
-              <button
-                type="button"
-                onClick={() => onNavigate('Money')}
-                className="inline-flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold text-[#0F7A55] hover:underline"
-              >
-                <span>View all</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+      {/* 5. Structured Overview Table (Monthly Dataset Summary / Recent Activity) + Breakdown & Upcoming */}
+      {isCsvActive && unifiedAnalysis && (
+        <section className="card-surface p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[#E7F0EA]">Monthly Dataset Summary</h3>
+              <p className="text-[11px] text-[#66796F]">
+                Chronological household cash flow from {unifiedAnalysis.session.session_name}
+              </p>
             </div>
-
-            {upcoming_commitments.length === 0 ? (
-              <div className="card-subtle p-6 text-center text-sm text-[#42546D]">
-                No upcoming bills or active loan EMIs recorded.
-              </div>
-            ) : (
-              <ul className="divide-y divide-[#DCE3EE]">
-                {upcoming_commitments.slice(0, 3).map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <CalendarClock className="h-4 w-4 shrink-0 text-[#42546D]" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-[#0B1F3A]">{item.title}</p>
-                        <p className="text-xs text-[#42546D]">
-                          {item.kind === 'emi' ? 'Loan EMI' : 'Bill'} · Due {formatDateShort(item.due_date)}
-                          {item.is_autopay ? ' · Auto-pay' : ' · Manual'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right tabular-nums">
-                      <p className="font-bold text-[#0B1F3A]">{formatInr(item.amount)}</p>
-                      {item.status === 'overdue' && (
-                        <span className="text-xs font-semibold text-[#B91C1C]">Overdue</span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('Insights')}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#16C79A] hover:underline"
+            >
+              <span>View Insights</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
-        </div>
 
-        {/* Small Recent Activity Preview (Manual Transactions with Delete, or CSV Months Preview) */}
-        <div className="card-surface flex flex-col justify-between p-5">
-          <div>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[#0B1F3A]">
-                {isCsvActive ? 'Recent CSV months' : 'Recent activity'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => onNavigate(isCsvActive ? 'Insights' : 'Money')}
-                className="inline-flex min-h-[44px] items-center gap-1 px-2 text-sm font-semibold text-[#0F7A55] hover:underline"
-              >
-                <span>{isCsvActive ? 'View in Insights' : 'View all'}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {isCsvActive && unifiedAnalysis ? (
-              <ul className="divide-y divide-[#DCE3EE]">
-                {unifiedAnalysis.monthly_trends.slice(-3).map((m, idx) => {
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-[#24372E] text-[11px] uppercase tracking-wide text-[#66796F]">
+                  <th className="py-2 pr-3 font-medium">Month</th>
+                  <th className="py-2 pr-3 text-right font-medium">Income</th>
+                  <th className="py-2 pr-3 text-right font-medium">Expenses</th>
+                  <th className="py-2 pr-3 text-right font-medium">EMIs</th>
+                  <th className="py-2 pr-3 text-right font-medium">Surplus</th>
+                  <th className="py-2 text-right font-medium">Savings Bal.</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1D2E26]">
+                {unifiedAnalysis.monthly_trends.slice(-6).map((m, idx) => {
                   const surplus = m.surplus !== null && m.surplus !== undefined ? Number(m.surplus) : null;
                   return (
-                    <li
-                      key={String(m.month || idx)}
-                      className="flex items-center justify-between gap-3 py-3 text-sm tabular-nums"
-                    >
-                      <div>
-                        <p className="font-semibold text-[#0B1F3A]">{String(m.month)}</p>
-                        <p className="text-xs text-[#42546D]">
-                          Income {formatInr(Number(m.income || 0))} · Expenses {formatInr(Number(m.expenses || 0))}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs text-[#42546D]">Money left</p>
-                        <p
-                          className={`font-bold ${
-                            surplus !== null && surplus < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
-                          }`}
-                        >
-                          {surplus !== null ? formatInr(surplus) : 'Missing'}
-                        </p>
-                      </div>
-                    </li>
+                    <tr key={String(m.month || idx)} className="hover:bg-[#172720]/70">
+                      <td className="py-2.5 pr-3 font-semibold text-[#E7F0EA]">{String(m.month)}</td>
+                      <td className="py-2.5 pr-3 text-right text-[#16C79A]">{formatInr(Number(m.income || 0))}</td>
+                      <td className="py-2.5 pr-3 text-right text-[#E47777]">{formatInr(Number(m.expenses || 0))}</td>
+                      <td className="py-2.5 pr-3 text-right text-[#91A49A]">{formatInr(Number(m.repayments || 0))}</td>
+                      <td
+                        className={`py-2.5 pr-3 text-right font-semibold ${
+                          surplus !== null && surplus < 0 ? 'text-[#E47777]' : 'text-[#16C79A]'
+                        }`}
+                      >
+                        {surplus !== null ? formatInr(surplus) : '—'}
+                      </td>
+                      <td className="py-2.5 text-right text-[#E7F0EA]">
+                        {m.savings_balance !== null && m.savings_balance !== undefined
+                          ? formatInr(Number(m.savings_balance))
+                          : '—'}
+                      </td>
+                    </tr>
                   );
                 })}
-              </ul>
-            ) : recentTransactions.length === 0 ? (
-              <div className="card-subtle p-6 text-center text-sm text-[#42546D]">
-                No recent entries yet. Add your first income or expense in Money.
-              </div>
-            ) : (
-              <ul className="divide-y divide-[#DCE3EE]">
-                {recentTransactions.slice(0, 4).map((tx) => (
-                  <li key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-[#0B1F3A]">
-                        {tx.description || tx.category}
-                        {tx.is_private && (
-                          <span className="ml-2 rounded border border-[#DCE3EE] bg-[#F7F9FC] px-1.5 py-0.5 text-[11px] font-medium text-[#42546D]">
-                            Private
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-xs text-[#42546D]">
-                        {formatDateShort(tx.transaction_date)} · {tx.category}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                      <span
-                        className={`font-bold ${tx.type === 'income' ? 'text-[#0F7A55]' : 'text-[#0B1F3A]'}`}
-                      >
-                        {tx.type === 'income' ? '+' : '-'}
-                        {formatInr(tx.amount)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* 6. Upcoming Commitments & Category Breakdown / Recent Activity */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="card-surface p-5 lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Spending Breakdown</h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('Money')}
+              className="text-xs font-semibold text-[#16C79A] hover:underline"
+            >
+              Details
+            </button>
+          </div>
+
+          {category_spending.length === 0 ? (
+            <div className="flex h-44 items-center justify-center text-xs text-[#66796F]">
+              No category expenses recorded yet.
+            </div>
+          ) : (
+            <ul className="space-y-3">
+              {category_spending.slice(0, 5).map((c, idx) => {
+                const pct = totalCategoryAmount > 0 ? Math.round((c.amount / totalCategoryAmount) * 100) : 0;
+                return (
+                  <li key={c.category} className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-[#E7F0EA]">{c.category}</span>
+                      <span className="shrink-0 tabular-nums text-[#91A49A]">
+                        <strong className="text-[#E7F0EA]">{formatInr(c.amount)}</strong> ({pct}%)
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setTxToDelete(tx)}
-                        className="flex h-11 w-11 items-center justify-center rounded-lg text-[#B91C1C] hover:bg-[#F7F9FC]"
-                        aria-label={`Delete ${tx.description || tx.category}`}
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#172720]">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${Math.min(100, Math.max(4, pct))}%`,
+                          backgroundColor: CHART_PALETTE[idx % CHART_PALETTE.length],
+                        }}
+                      />
                     </div>
                   </li>
-                ))}
-              </ul>
-            )}
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="card-surface p-5 lg:col-span-7">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">
+              {isCsvActive ? 'Upcoming Payments' : 'Recent Activity & Upcoming'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onNavigate('Money')}
+              className="text-xs font-semibold text-[#16C79A] hover:underline"
+            >
+              View all
+            </button>
           </div>
+
+          {!isCsvActive && recentTransactions.length > 0 ? (
+            <ul className="divide-y divide-[#1D2E26]">
+              {recentTransactions.slice(0, 4).map((tx) => (
+                <li key={tx.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#E7F0EA]">
+                      {tx.description || tx.category}
+                      {tx.is_private && <span className="ml-1.5 text-[#66796F]">(Private)</span>}
+                    </p>
+                    <p className="text-[#66796F]">
+                      {formatDateShort(tx.transaction_date)} · {tx.category}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
+                    <span className={`font-semibold ${tx.type === 'income' ? 'text-[#16C79A]' : 'text-[#E47777]'}`}>
+                      {tx.type === 'income' ? '+' : '-'}
+                      {formatInr(tx.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTxToDelete(tx)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[#E47777] hover:bg-[#E47777]/15"
+                      aria-label={`Delete ${tx.description || tx.category}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : upcoming_commitments.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[#66796F]">No upcoming bills or EMIs.</p>
+          ) : (
+            <ul className="divide-y divide-[#1D2E26]">
+              {upcoming_commitments.slice(0, 4).map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#E7F0EA]">{item.title}</p>
+                    <p className="text-[#66796F]">
+                      {item.kind === 'emi' ? 'EMI' : 'Bill'} · Due {formatDateShort(item.due_date)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className="font-semibold text-[#E7F0EA]">{formatInr(item.amount)}</p>
+                    {item.status === 'overdue' && <span className="font-semibold text-[#E47777]">Overdue</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
-
-      {/* Quiet Next-Step Links (keeps deep tools 1 click away without card clutter) */}
-      <nav
-        aria-label="Helpful next sections"
-        className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#DCE3EE] pt-4 text-sm"
-      >
-        <button
-          type="button"
-          onClick={() => onNavigate('Goals')}
-          className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-        >
-          <span>Savings goals</span>
-          <ArrowRight className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('Save & Benefits')}
-          className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-        >
-          <span>Government schemes</span>
-          <ArrowRight className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onOpenForecasting}
-          className="inline-flex min-h-[44px] items-center gap-1.5 font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-        >
-          <span>Forecasts &amp; insights</span>
-          <ArrowRight className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-        </button>
-      </nav>
 
       <ConfirmDialog
         open={Boolean(txToDelete)}

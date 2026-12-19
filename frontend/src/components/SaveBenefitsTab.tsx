@@ -2,17 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  HelpCircle,
-  Info,
-  PiggyBank,
   RotateCcw,
   Search,
-  ShieldCheck,
-  Wallet,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatInr } from '../lib/format';
@@ -28,25 +23,22 @@ type TopicFilter = 'all' | 'seniors' | 'girl_child' | 'health' | 'welfare';
 
 const MATCH_META: Record<
   SaveAndBenefitsResponse['schemes'][number]['match_status'],
-  { label: string; shortLabel: string; badgeClass: string; borderClass: string }
+  { shortLabel: string; badgeClass: string; borderClass: string }
 > = {
   may_qualify: {
-    label: 'Preliminary match: May qualify (verify officially)',
     shortLabel: 'May Qualify',
-    badgeClass: 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]',
-    borderClass: 'border-[#0F7A55]/40',
+    badgeClass: 'border border-[#16C79A]/30 bg-[#16C79A]/15 text-[#16C79A]',
+    borderClass: 'border-[#24372E]',
   },
   needs_more_details: {
-    label: 'Needs more details to check',
-    shortLabel: 'Needs More Info',
-    badgeClass: 'border-[#0B1F3A]/25 bg-[#F7F9FC] text-[#0B1F3A]',
-    borderClass: 'border-[#DCE3EE]',
+    shortLabel: 'More Info Needed',
+    badgeClass: 'border border-[#D9B66F]/30 bg-[#D9B66F]/15 text-[#D9B66F]',
+    borderClass: 'border-[#24372E]',
   },
   likely_does_not_match: {
-    label: 'Unlikely match based on your answers',
-    shortLabel: 'Unlikely Match',
-    badgeClass: 'border-[#DCE3EE] bg-[#FFFFFF] text-[#42546D]',
-    borderClass: 'border-[#DCE3EE]',
+    shortLabel: 'Unlikely',
+    badgeClass: 'border border-[#24372E] bg-[#172720] text-[#91A49A]',
+    borderClass: 'border-[#1D2E26]',
   },
 };
 
@@ -64,19 +56,19 @@ const GLOSSARY_TERMS: Array<{ term: string; meaning: string }> = [
   },
   {
     term: 'SECC / Ration / BPL Card',
-    meaning: 'Official household lists or state food-security cards used by welfare portals to check low-income eligibility.',
+    meaning: 'Official household lists or food-security cards used by welfare portals to verify eligibility.',
   },
   {
     term: 'Empaneled Hospital',
-    meaning: 'A hospital approved under Ayushman Bharat PM-JAY where eligible families can receive cashless treatment.',
+    meaning: 'A hospital approved under Ayushman Bharat PM-JAY where eligible families can receive cashless care.',
   },
   {
     term: 'EEE Tax Status',
-    meaning: 'Exempt-Exempt-Exempt under applicable Indian tax rules: deposit deduction, yearly interest, and final payout can all be tax-exempt subject to limits.',
+    meaning: 'Exempt-Exempt-Exempt under applicable Indian tax rules: deposit, interest, and maturity may be tax-exempt subject to limits.',
   },
   {
-    term: 'Lock-in & Premature Closure',
-    meaning: 'A minimum holding period before taking money out freely; closing early can reduce interest or carry a small penalty.',
+    term: 'Lock-in Period',
+    meaning: 'Minimum holding period before free withdrawal; early withdrawal may carry lower interest or a penalty.',
   },
 ];
 
@@ -96,19 +88,21 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // View navigation & educational toggles
   const [activeSection, setActiveSection] = useState<DiscoverySection>('all');
   const [showGlossary, setShowGlossary] = useState(false);
   const [showRankingDetails, setShowRankingDetails] = useState(false);
+  const [showStrategies, setShowStrategies] = useState(false);
+  const [showEligibilityForm, setShowEligibilityForm] = useState(false);
+  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
+  const [expandedSuggestionIds, setExpandedSuggestionIds] = useState<Record<string, boolean>>({});
+  const [expandedSchemeIds, setExpandedSchemeIds] = useState<Record<string, boolean>>({});
 
-  // Optional household screening criteria (API-backed)
   const [annualIncome, setAnnualIncome] = useState('');
   const [stateName, setStateName] = useState('');
   const [hasGirlChild, setHasGirlChild] = useState<'unknown' | 'yes' | 'no'>('unknown');
   const [hasSenior, setHasSenior] = useState<'unknown' | 'yes' | 'no'>('unknown');
   const [hasRationCard, setHasRationCard] = useState<'unknown' | 'yes' | 'no'>('unknown');
 
-  // Client-side intuitive scheme discovery filters
   const [schemeSearch, setSchemeSearch] = useState('');
   const [matchFilter, setMatchFilter] = useState<MatchFilter>('all');
   const [topicFilter, setTopicFilter] = useState<TopicFilter>('all');
@@ -188,8 +182,7 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
     });
   }, [data, matchFilter, topicFilter, schemeSearch]);
 
-  const hasSchemeFilters =
-    matchFilter !== 'all' || topicFilter !== 'all' || schemeSearch.trim().length > 0;
+  const hasSchemeFilters = matchFilter !== 'all' || topicFilter !== 'all' || schemeSearch.trim().length > 0;
 
   const resetSchemeFilters = () => {
     setMatchFilter('all');
@@ -199,23 +192,26 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
 
   if (loading && !data) {
     return (
-      <div className="card-surface p-8 text-center text-sm text-[#42546D]">
-        Loading household savings ideas and official scheme checks...
+      <div className="card-surface p-8 text-center text-sm text-[#91A49A]">
+        Loading savings suggestions and government benefits...
       </div>
     );
   }
 
+  const visibleSuggestions = data
+    ? showAllSuggestions
+      ? data.spending_review_flags
+      : data.spending_review_flags.slice(0, 3)
+    : [];
+
   return (
-    <div className="space-y-6">
-      {/* 1. Header & Plain-Language Overview */}
-      <section aria-label="Save and benefits header" className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="min-w-0 space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-            Benefits &amp; Smart Savings
-          </p>
-          <h2 className="text-2xl font-bold text-[#0B1F3A]">Save &amp; Government Schemes</h2>
-          <p className="text-sm text-[#42546D]">
-            Check relevant schemes, spot lower-cost ideas, and compare safe savings.
+    <div className="space-y-4">
+      {/* 1. Header (My-ui.docx Page 4) */}
+      <section aria-label="Save and benefits header" className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-[#E7F0EA] sm:text-2xl">Save &amp; Benefits</h2>
+          <p className="text-xs text-[#91A49A]">
+            Priority saving ideas, account options, and government schemes in one view.
           </p>
         </div>
 
@@ -223,32 +219,28 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
           type="button"
           onClick={() => setShowGlossary((v) => !v)}
           aria-expanded={showGlossary}
-          className="btn-secondary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
+          className="btn-secondary inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs"
         >
-          <BookOpen className="h-4 w-4 text-[#0B1F3A]" aria-hidden="true" />
-          <span>{showGlossary ? 'Hide terms' : 'Terms guide'}</span>
+          <BookOpen className="h-3.5 w-3.5 text-[#16C79A]" aria-hidden="true" />
+          <span>{showGlossary ? 'Hide terms' : 'Terms'}</span>
         </button>
       </section>
 
-      {/* Optional Plain-English Terminology Accordion */}
       {showGlossary && (
-        <section aria-label="Plain-English terminology guide" className="card-surface p-5">
-          <h3 className="mb-3 text-sm font-bold text-[#0B1F3A]">Terms Explained</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {GLOSSARY_TERMS.map((item) => (
-              <div key={item.term} className="card-subtle p-3.5">
-                <p className="text-xs font-bold text-[#0B1F3A]">{item.term}</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#42546D]">{item.meaning}</p>
-              </div>
-            ))}
-          </div>
+        <section aria-label="Terms guide" className="card-surface grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          {GLOSSARY_TERMS.map((item) => (
+            <div key={item.term} className="card-subtle p-3">
+              <p className="text-xs font-semibold text-[#16C79A]">{item.term}</p>
+              <p className="mt-1 text-xs text-[#91A49A]">{item.meaning}</p>
+            </div>
+          ))}
         </section>
       )}
 
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+          className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-xs text-[#E47777]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
@@ -257,55 +249,55 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
 
       {data && (
         <>
-          {/* 2. Monthly Money Snapshot (4 clean cards) */}
-          <section aria-label="Household monthly savings summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* 2. Dark 4-Column Summary Metric Cards */}
+          <section aria-label="Household monthly savings summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Monthly Income</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0F7A55]">
+              <p className="text-[11px] font-medium text-[#91A49A]">Confirmed Income</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#16C79A]">
                 {formatInr(data.household_monthly_savings_summary.confirmed_income)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Confirmed income</p>
             </div>
 
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Expenses</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
+              <p className="text-[11px] font-medium text-[#91A49A]">Recorded Expenses</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#E47777]">
                 {formatInr(data.household_monthly_savings_summary.recorded_expenses)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Everyday spending</p>
             </div>
 
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Bills &amp; EMIs</p>
-              <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
+              <p className="text-[11px] font-medium text-[#91A49A]">Monthly Commitments</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-[#E7F0EA]">
                 {formatInr(data.household_monthly_savings_summary.total_commitments)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Monthly commitments</p>
             </div>
 
             <div className="card-surface p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Money Left</p>
+              <p className="text-[11px] font-medium text-[#91A49A]">Est. Monthly Surplus</p>
               <p
-                className={`mt-1.5 text-xl font-bold tabular-nums ${
+                className={`mt-1 text-xl font-bold tabular-nums ${
                   data.household_monthly_savings_summary.estimated_monthly_surplus < 0
-                    ? 'text-[#B91C1C]'
-                    : 'text-[#0F7A55]'
+                    ? 'text-[#E47777]'
+                    : 'text-[#16C79A]'
                 }`}
               >
                 {formatInr(data.household_monthly_savings_summary.estimated_monthly_surplus)}
               </p>
-              <p className="mt-1 text-xs text-[#42546D]">Before savings goals</p>
             </div>
           </section>
 
           {/* 3. Section Filter Pills */}
-          <div role="tablist" aria-label="Save and benefits sections" className="flex flex-wrap gap-2">
+          <div
+            role="tablist"
+            aria-label="Save and benefits sections"
+            className="inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-[#24372E] bg-[#121E19] p-1"
+          >
             {(
               [
                 ['all', 'All'],
-                ['schemes', `Schemes (${schemeCounts.total})`],
-                ['spending', `Spending (${data.spending_review_flags.length})`],
-                ['savings', `Savings (${data.savings_products_comparison.length})`],
+                ['spending', `Suggestions (${data.spending_review_flags.length})`],
+                ['savings', `Savings Options (${data.savings_products_comparison.length})`],
+                ['schemes', `Benefits (${schemeCounts.total})`],
               ] as const
             ).map(([key, label]) => {
               const active = activeSection === key;
@@ -316,10 +308,8 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveSection(key)}
-                  className={`min-h-[44px] rounded-lg px-4 py-2 text-sm font-semibold transition ${
-                    active
-                      ? 'bg-[#0B1F3A] text-[#FFFFFF]'
-                      : 'border border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A] hover:bg-[#F7F9FC]'
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active ? 'bg-[#142921] text-[#16C79A]' : 'text-[#91A49A] hover:text-[#E7F0EA]'
                   }`}
                 >
                   {label}
@@ -328,303 +318,55 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
             })}
           </div>
 
-          {/* 4. OFFICIAL SCHEMES & BENEFITS FINDER (Primary Priority) */}
-          {(activeSection === 'all' || activeSection === 'schemes') && (
-            <section aria-label="Official government schemes finder" className="card-surface space-y-5 p-5 sm:p-6">
-              <div className="flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-start">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
-                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-[#0B1F3A]">Government Schemes</h3>
-                    <p className="text-sm text-[#42546D]">
-                      Add optional family details, then verify on official portals.
-                    </p>
-                  </div>
+          {/* 4. Priority Savings Suggestions */}
+          {(activeSection === 'all' || activeSection === 'spending') && (
+            <section aria-label="Savings suggestions" className="card-surface space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#E7F0EA]">Priority Savings Suggestions</h3>
+                  <p className="text-[11px] text-[#66796F]">Short prompts based on your household records</p>
                 </div>
-
-                <div className="flex flex-wrap gap-2 text-xs tabular-nums sm:shrink-0">
-                  <span className="rounded-md border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2.5 py-1 font-semibold text-[#0F7A55]">
-                    {schemeCounts.mayQualify} May Qualify
-                  </span>
-                  <span className="rounded-md border border-[#DCE3EE] bg-[#F7F9FC] px-2.5 py-1 font-semibold text-[#0B1F3A]">
-                    {schemeCounts.needsInfo} Need Info
-                  </span>
-                </div>
+                {data.spending_review_flags.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSuggestions((v) => !v)}
+                    className="text-xs font-semibold text-[#16C79A] hover:underline"
+                  >
+                    {showAllSuggestions ? 'Show top 3' : `View all ${data.spending_review_flags.length} suggestions`}
+                  </button>
+                )}
               </div>
 
-              {/* Mandatory Preliminary Check Disclaimer */}
-              <div className="flex items-start gap-2.5 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 text-xs text-[#0B1F3A]">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0B1F3A]" aria-hidden="true" />
-                <p>
-                  <strong>Preliminary check only — approval is never guaranteed:</strong> Official portals (myScheme, India Post, NHA) decide final eligibility. Never pay agents promising approval.
-                </p>
-              </div>
-
-              {/* Step A: Optional Household Screening Form */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  fetchBenefits(false);
-                }}
-                className="space-y-4 rounded-xl border border-[#DCE3EE] bg-[#F7F9FC]/60 p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">
-                    Optional Household Filter
-                  </p>
-                  {hasCriteriaAnswers && (
-                    <button
-                      type="button"
-                      onClick={handleResetCriteria}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Clear</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-                  <div>
-                    <label htmlFor="scheme-state" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                      State or UT
-                    </label>
-                    <input
-                      id="scheme-state"
-                      className="input-field"
-                      placeholder="e.g. Karnataka"
-                      value={stateName}
-                      onChange={(e) => setStateName(e.target.value)}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="scheme-income" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                      Yearly Income (INR)
-                    </label>
-                    <input
-                      id="scheme-income"
-                      type="number"
-                      min="0"
-                      className="input-field"
-                      placeholder="Optional"
-                      value={annualIncome}
-                      onChange={(e) => setAnnualIncome(e.target.value)}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="scheme-senior" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                      Senior (Age 60+)?
-                    </label>
-                    <select
-                      id="scheme-senior"
-                      className="input-field"
-                      value={hasSenior}
-                      onChange={(e) => setHasSenior(e.target.value as 'unknown' | 'yes' | 'no')}
-                    >
-                      <option value="unknown">Use Profile / Unsure</option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="scheme-girl" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                      Girl Child Under 10?
-                    </label>
-                    <select
-                      id="scheme-girl"
-                      className="input-field"
-                      value={hasGirlChild}
-                      onChange={(e) => setHasGirlChild(e.target.value as 'unknown' | 'yes' | 'no')}
-                    >
-                      <option value="unknown">Unsure</option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="scheme-ration" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-                      Ration / BPL Card?
-                    </label>
-                    <select
-                      id="scheme-ration"
-                      className="input-field"
-                      value={hasRationCard}
-                      onChange={(e) => setHasRationCard(e.target.value as 'unknown' | 'yes' | 'no')}
-                    >
-                      <option value="unknown">Unsure</option>
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-end">
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="btn-primary inline-flex w-full items-center justify-center gap-1.5 px-4 py-2 text-xs"
-                    >
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      <span>{loading ? 'Checking...' : 'Check Schemes'}</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-
-              {/* Step B: Instant Keyword Search, Status Pills & Topic Filter */}
-              <div className="space-y-3">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="relative flex-1 lg:max-w-md">
-                    <Search
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#42546D]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="search"
-                      aria-label="Search government schemes"
-                      placeholder="Search scheme name, authority, or benefit..."
-                      className="input-field !pl-10"
-                      value={schemeSearch}
-                      onChange={(e) => setSchemeSearch(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label="Filter schemes by match status"
-                      className="input-field w-full sm:w-48"
-                      value={matchFilter}
-                      onChange={(e) => setMatchFilter(e.target.value as MatchFilter)}
-                    >
-                      <option value="all">All Statuses ({schemeCounts.total})</option>
-                      <option value="may_qualify">May Qualify ({schemeCounts.mayQualify})</option>
-                      <option value="needs_more_details">Needs More Info ({schemeCounts.needsInfo})</option>
-                      <option value="likely_does_not_match">Unlikely Match ({schemeCounts.unlikely})</option>
-                    </select>
-
-                    {hasSchemeFilters && (
-                      <button
-                        type="button"
-                        onClick={resetSchemeFilters}
-                        className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Reset</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Topic Discovery Chips */}
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Filter schemes by topic">
-                  {(
-                    [
-                      ['all', 'All Topics'],
-                      ['seniors', 'Senior Citizens'],
-                      ['girl_child', 'Girl Child & Education'],
-                      ['health', 'Healthcare Cover'],
-                      ['welfare', 'State & Central Welfare'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={topicFilter === key}
-                      onClick={() => setTopicFilter(key)}
-                      className={`min-h-[36px] rounded-full border px-3.5 py-1 text-xs font-semibold transition ${
-                        topicFilter === key
-                          ? 'border-[#0F7A55] bg-[#0F7A55] text-[#FFFFFF]'
-                          : 'border-[#DCE3EE] bg-[#FFFFFF] text-[#42546D] hover:text-[#0B1F3A]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Scheme Results Grid */}
-              {filteredSchemes.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-8 text-center">
-                  <p className="text-sm font-semibold text-[#0B1F3A]">No schemes match these filters.</p>
-                  <p className="mt-1 text-xs text-[#42546D]">
-                    Clear your search or topic filter to inspect all official portals.
-                  </p>
-                  {hasSchemeFilters && (
-                    <button type="button" onClick={resetSchemeFilters} className="btn-secondary mt-3 px-4 py-2 text-xs">
-                      Show All Schemes
-                    </button>
-                  )}
-                </div>
+              {data.spending_review_flags.length === 0 ? (
+                <p className="text-xs text-[#66796F]">No spending flags detected right now.</p>
               ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  {filteredSchemes.map((scheme) => {
-                    const meta = MATCH_META[scheme.match_status] || MATCH_META.needs_more_details;
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {visibleSuggestions.map((flag) => {
+                    const isOpen = Boolean(expandedSuggestionIds[flag.id]);
                     return (
-                      <article
-                        key={scheme.id}
-                        className={`flex flex-col justify-between space-y-4 rounded-xl border bg-[#FFFFFF] p-5 ${meta.borderClass}`}
-                      >
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h4 className="text-base font-bold text-[#0B1F3A]">{scheme.title}</h4>
-                              <p className="mt-0.5 text-xs font-medium text-[#42546D]">{scheme.authority}</p>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${meta.badgeClass}`}
-                            >
-                              {meta.shortLabel}
-                            </span>
-                          </div>
-
-                          <div className="space-y-2 text-sm text-[#42546D]">
-                            <div>
-                              <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Benefit &amp; terms</p>
-                              <p className="mt-0.5">{scheme.possible_benefit_or_cost}</p>
-                            </div>
-
-                            <div>
-                              <p className="text-xs font-bold uppercase tracking-wide text-[#0B1F3A]">Who may qualify</p>
-                              <p className="mt-0.5">{scheme.why_relevant}</p>
-                            </div>
-
-                            {scheme.missing_eligibility_details.length > 0 && (
-                              <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3">
-                                <p className="flex items-center gap-1.5 text-xs font-bold text-[#0B1F3A]">
-                                  <HelpCircle className="h-3.5 w-3.5 text-[#0B1F3A]" aria-hidden="true" />
-                                  <span>Documents &amp; checks needed</span>
-                                </p>
-                                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-[#42546D]">
-                                  {scheme.missing_eligibility_details.map((detail, idx) => (
-                                    <li key={`${scheme.id}-cond-${idx}`}>{detail}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            )}
-                          </div>
+                      <article key={flag.id} className="card-subtle flex flex-col justify-between space-y-2.5 p-4">
+                        <div className="space-y-1.5">
+                          <span className="inline-block rounded border border-[#24372E] bg-[#121E19] px-2 py-0.5 text-[10px] font-medium text-[#D9B66F]">
+                            Spending review
+                          </span>
+                          <h4 className="text-xs font-semibold text-[#E7F0EA]">{flag.title}</h4>
+                          <p className="text-xs leading-relaxed text-[#91A49A]">{flag.why_relevant}</p>
+                          <p className="text-xs font-medium text-[#16C79A]">{flag.possible_benefit_or_cost}</p>
+                          {isOpen && flag.missing_details.length > 0 && (
+                            <p className="border-t border-[#24372E] pt-1.5 text-xs text-[#91A49A]">
+                              <strong className="text-[#E7F0EA]">Check first:</strong> {flag.missing_details.join(', ')}
+                            </p>
+                          )}
                         </div>
-
-                        <div className="space-y-2.5 border-t border-[#DCE3EE] pt-3">
-                          <p className="text-xs text-[#42546D]">{scheme.disclaimer}</p>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <a
-                              href={scheme.official_source_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn-navy inline-flex items-center gap-1.5 px-4 py-2 text-xs"
-                            >
-                              <span>Official portal</span>
-                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            </a>
-                            <span className="text-xs text-[#42546D]">Checked: {scheme.last_checked_at}</span>
-                          </div>
-                        </div>
+                        {flag.missing_details.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedSuggestionIds((prev) => ({ ...prev, [flag.id]: !isOpen }))}
+                            className="self-start text-xs font-semibold text-[#16C79A] hover:underline"
+                          >
+                            {isOpen ? 'Hide details' : 'View details >'}
+                          </button>
+                        )}
                       </article>
                     );
                   })}
@@ -633,200 +375,377 @@ export const SaveBenefitsTab: React.FC<SaveBenefitsTabProps> = ({ householdId })
             </section>
           )}
 
-          {/* 5. SPENDING REVIEW PROMPTS */}
-          {(activeSection === 'all' || activeSection === 'spending') && (
-            <section aria-label="Areas you may want to review" className="card-surface space-y-4 p-5 sm:p-6">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
-                  <Wallet className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">Spending Ideas</h3>
-                  <p className="text-sm text-[#42546D]">Areas from your records worth reviewing.</p>
-                </div>
-              </div>
-
-              {data.spending_review_flags.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-6 text-center text-sm text-[#42546D]">
-                  No spending review flags detected for your active household ledger.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {data.spending_review_flags.map((flag) => (
-                    <article key={flag.id} className="card-subtle flex flex-col justify-between space-y-3 p-4 sm:p-5">
-                      <div className="space-y-2">
-                        <h4 className="text-sm font-bold text-[#0B1F3A] sm:text-base">{flag.title}</h4>
-                        <p className="text-xs text-[#42546D] sm:text-sm">
-                          <strong className="text-[#0B1F3A]">Why it stood out:</strong> {flag.why_relevant}
-                        </p>
-                        <p className="text-xs text-[#42546D] sm:text-sm">
-                          <strong className="text-[#0B1F3A]">Possible saving or trade-off:</strong>{' '}
-                          {flag.possible_benefit_or_cost}
-                        </p>
-                        {flag.missing_details.length > 0 && (
-                          <p className="text-xs text-[#42546D]">
-                            <strong className="text-[#0B1F3A]">What to check first:</strong>{' '}
-                            {flag.missing_details.join(', ')}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EE] pt-2.5 text-xs text-[#42546D]">
-                        <span>{flag.notice}</span>
-                        <span>Checked: {flag.last_checked_at}</span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 6. GENERAL SAVINGS OPTIONS & PRODUCT COMPARISON */}
+          {/* 5. Savings Options Structured Table (My-ui.docx Page 4 order) */}
           {(activeSection === 'all' || activeSection === 'savings') && (
-            <section aria-label="Safe household savings options" className="card-surface space-y-5 p-5 sm:p-6">
-              <div className="flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
-                    <PiggyBank className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">Safe Savings Options</h3>
-                    <p className="text-sm text-[#42546D]">{data.ranking_transparency.scope}</p>
-                  </div>
+            <section aria-label="Savings options" className="card-surface space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#E7F0EA]">Savings Options</h3>
+                  <p className="text-[11px] text-[#66796F]">Compare everyday savings accounts and fixed-term deposits at a glance</p>
                 </div>
-
-                <button
-                  type="button"
-                  aria-expanded={showRankingDetails}
-                  onClick={() => setShowRankingDetails((v) => !v)}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-                >
-                  <span>{showRankingDetails ? 'Hide scoring method' : 'Show scoring method'}</span>
-                  {showRankingDetails ? (
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <button
+                    type="button"
+                    aria-expanded={showStrategies}
+                    onClick={() => setShowStrategies((v) => !v)}
+                    className="font-semibold text-[#16C79A] hover:underline"
+                  >
+                    {showStrategies ? 'Hide tips' : 'Savings tips'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={showRankingDetails}
+                    onClick={() => setShowRankingDetails((v) => !v)}
+                    className="font-semibold text-[#91A49A] hover:text-[#E7F0EA]"
+                  >
+                    {showRankingDetails ? 'Hide scoring' : 'How options are compared'}
+                  </button>
+                </div>
               </div>
 
               {showRankingDetails && (
-                <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-4 text-xs text-[#42546D]">
-                  <strong className="text-[#0B1F3A]">Transparency Formula:</strong>{' '}
-                  <code className="rounded bg-[#FFFFFF] px-1.5 py-0.5 text-[#0B1F3A]">
-                    {data.ranking_transparency.formula}
-                  </code>{' '}
-                  — {data.ranking_transparency.note}
-                </div>
+                <p className="rounded-lg border border-[#24372E] bg-[#172720] p-3 text-xs text-[#91A49A]">
+                  <strong className="text-[#E7F0EA]">Formula:</strong> {data.ranking_transparency.formula} —{' '}
+                  {data.ranking_transparency.note}
+                </p>
               )}
 
-              {/* Strategy Cards */}
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {data.general_savings_strategies.map((s) => (
-                  <article key={s.id} className="rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 space-y-2">
-                    <h4 className="text-sm font-bold text-[#0B1F3A]">{s.title}</h4>
-                    <p className="text-xs text-[#42546D] sm:text-sm">{s.why_relevant}</p>
-                    <p className="text-xs text-[#42546D]">
-                      <strong className="text-[#0B1F3A]">Key benefit / lock-in:</strong> {s.possible_benefit_or_cost}
-                    </p>
-                    <div className="pt-1">
+              {showStrategies && (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {data.general_savings_strategies.map((s) => (
+                    <div key={s.id} className="card-subtle space-y-1 p-3.5 text-xs">
+                      <p className="font-semibold text-[#E7F0EA]">{s.title}</p>
+                      <p className="text-[#91A49A]">{s.why_relevant}</p>
                       <a
                         href={s.official_source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
+                        className="inline-flex items-center gap-1 font-semibold text-[#16C79A] hover:underline"
                       >
-                        <span>Official Source</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span className="no-underline text-[#42546D]">(Checked: {s.last_checked_at})</span>
+                        <span>Official source</span>
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     </div>
-                  </article>
-                ))}
+                  ))}
+                </div>
+              )}
+
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#24372E] text-[10px] uppercase tracking-wider text-[#66796F]">
+                      <th className="py-2 pr-3 font-medium">Option</th>
+                      <th className="py-2 pr-3 font-medium">Best Suited For</th>
+                      <th className="py-2 pr-3 font-medium">Access to Money</th>
+                      <th className="py-2 pr-3 font-medium">Safeguard &amp; Risk</th>
+                      <th className="py-2 pr-3 font-medium">Fit</th>
+                      <th className="py-2 font-medium">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1D2E26]">
+                    {data.savings_products_comparison.map((p) => (
+                      <tr key={p.name} className="align-top hover:bg-[#172720]/60">
+                        <td className="py-2.5 pr-3 font-semibold text-[#E7F0EA]">{p.name}</td>
+                        <td className="py-2.5 pr-3 text-[#91A49A]">{p.typical_use}</td>
+                        <td className="py-2.5 pr-3 text-[#91A49A]">{p.liquidity}</td>
+                        <td className="py-2.5 pr-3 text-[#66796F]">{p.risk_and_safeguard}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-3 font-bold tabular-nums text-[#16C79A]">
+                          {p.weighted_fit_score}/10
+                        </td>
+                        <td className="whitespace-nowrap py-2.5">
+                          <a
+                            href={p.official_source_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-[#24372E] bg-[#172720] px-2 py-0.5 font-medium text-[#16C79A] hover:border-[#16C79A]/50"
+                          >
+                            <span>View details</span>
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
 
-              {/* Product Comparison: Desktop Table + Mobile Cards */}
-              <div>
-                <h4 className="mb-3 text-sm font-bold text-[#0B1F3A]">Compare Everyday Savings Containers</h4>
+              <ul className="space-y-3 md:hidden">
+                {data.savings_products_comparison.map((p) => (
+                  <li key={p.name} className="card-subtle space-y-1.5 p-3.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#E7F0EA]">{p.name}</span>
+                      <span className="font-bold tabular-nums text-[#16C79A]">{p.weighted_fit_score}/10</span>
+                    </div>
+                    <p className="text-[#91A49A]">{p.typical_use} · {p.liquidity}</p>
+                    <p className="text-[#66796F]">{p.risk_and_safeguard}</p>
+                    <a
+                      href={p.official_source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#16C79A] hover:underline"
+                    >
+                      <span>Official source</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-                <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[#DCE3EE] uppercase tracking-wide text-[#42546D]">
-                        <th className="py-2.5 pr-3 font-semibold">Savings Option</th>
-                        <th className="py-2.5 pr-3 font-semibold">Typical Use &amp; Access</th>
-                        <th className="py-2.5 pr-3 font-semibold">Safeguards &amp; Risks</th>
-                        <th className="py-2.5 pr-3 font-semibold">Rate Status</th>
-                        <th className="py-2.5 pr-3 font-semibold">Fit Score</th>
-                        <th className="py-2.5 font-semibold">Official Link</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#DCE3EE]">
-                      {data.savings_products_comparison.map((p) => (
-                        <tr key={p.name} className="align-top">
-                          <td className="py-3 pr-3 font-semibold text-[#0B1F3A]">{p.name}</td>
-                          <td className="py-3 pr-3 text-[#42546D]">
-                            <p className="font-medium text-[#0B1F3A]">{p.typical_use}</p>
-                            <p className="mt-0.5">{p.liquidity}</p>
-                          </td>
-                          <td className="py-3 pr-3 text-[#42546D]">{p.risk_and_safeguard}</td>
-                          <td className="py-3 pr-3 text-[#42546D]">{p.rate_status}</td>
-                          <td className="whitespace-nowrap py-3 pr-3 font-bold tabular-nums text-[#0F7A55]">
-                            {p.weighted_fit_score} / 10
-                          </td>
-                          <td className="whitespace-nowrap py-3">
-                            <a
-                              href={p.official_source_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
-                            >
-                              <span>Source</span>
-                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            </a>
-                            <p className="mt-0.5 text-[11px] text-[#42546D]">Checked: {p.last_checked_at}</p>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          {/* 6. Government Benefits (My-ui.docx Page 4 stacked rows) */}
+          {(activeSection === 'all' || activeSection === 'schemes') && (
+            <section aria-label="Government benefits" className="card-surface space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#E7F0EA]">Government Benefits</h3>
+                    <p className="text-[11px] text-[#66796F]">
+                      Preliminary screening only. Always verify official eligibility on government portals.
+                    </p>
+                  </div>
+                  <span className="rounded border border-[#16C79A]/30 bg-[#16C79A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#16C79A]">
+                    {schemeCounts.mayQualify} May Qualify
+                  </span>
                 </div>
 
-                <ul className="space-y-3 md:hidden">
-                  {data.savings_products_comparison.map((p) => (
-                    <li key={p.name} className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC]/60 p-4 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <h5 className="text-sm font-bold text-[#0B1F3A]">{p.name}</h5>
-                        <span className="shrink-0 rounded-md border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2 py-0.5 text-xs font-bold tabular-nums text-[#0F7A55]">
-                          {p.weighted_fit_score} / 10
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#0B1F3A]">{p.typical_use}</p>
-                      <p className="text-xs text-[#42546D]">
-                        <strong className="text-[#0B1F3A]">Access:</strong> {p.liquidity}
-                      </p>
-                      <p className="text-xs text-[#42546D]">
-                        <strong className="text-[#0B1F3A]">Safeguard &amp; risk:</strong> {p.risk_and_safeguard}
-                      </p>
-                      <p className="text-xs text-[#42546D]">
-                        <strong className="text-[#0B1F3A]">Rates:</strong> {p.rate_status}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DCE3EE] pt-2 text-xs">
-                        <a
-                          href={p.official_source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex min-h-[36px] items-center gap-1 font-semibold text-[#0B1F3A] underline"
-                        >
-                          <span>Official Source</span>
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        </a>
-                        <span className="text-[#42546D]">Checked: {p.last_checked_at}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <button
+                  type="button"
+                  onClick={() => setShowEligibilityForm((v) => !v)}
+                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#16C79A]"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{showEligibilityForm ? 'Hide eligibility filter' : 'Refine eligibility'}</span>
+                </button>
               </div>
+
+              {showEligibilityForm && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    fetchBenefits(false);
+                  }}
+                  className="card-subtle space-y-3 p-4"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#E7F0EA]">Household Eligibility Details</span>
+                    {hasCriteriaAnswers && (
+                      <button
+                        type="button"
+                        onClick={handleResetCriteria}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#16C79A] hover:underline"
+                      >
+                        <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        <span>Clear</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                    <div>
+                      <label htmlFor="scheme-state" className="mb-1 block text-xs text-[#91A49A]">
+                        State / UT
+                      </label>
+                      <input
+                        id="scheme-state"
+                        className="input-field"
+                        placeholder="e.g. Karnataka"
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="scheme-income" className="mb-1 block text-xs text-[#91A49A]">
+                        Yearly Income (INR)
+                      </label>
+                      <input
+                        id="scheme-income"
+                        type="number"
+                        min="0"
+                        className="input-field"
+                        placeholder="Optional"
+                        value={annualIncome}
+                        onChange={(e) => setAnnualIncome(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="scheme-senior" className="mb-1 block text-xs text-[#91A49A]">
+                        Senior (60+)?
+                      </label>
+                      <select
+                        id="scheme-senior"
+                        className="input-field"
+                        value={hasSenior}
+                        onChange={(e) => setHasSenior(e.target.value as 'unknown' | 'yes' | 'no')}
+                      >
+                        <option value="unknown">Unsure</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="scheme-girl" className="mb-1 block text-xs text-[#91A49A]">
+                        Girl Child (&lt;10)?
+                      </label>
+                      <select
+                        id="scheme-girl"
+                        className="input-field"
+                        value={hasGirlChild}
+                        onChange={(e) => setHasGirlChild(e.target.value as 'unknown' | 'yes' | 'no')}
+                      >
+                        <option value="unknown">Unsure</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="scheme-ration" className="mb-1 block text-xs text-[#91A49A]">
+                        Ration / BPL?
+                      </label>
+                      <select
+                        id="scheme-ration"
+                        className="input-field"
+                        value={hasRationCard}
+                        onChange={(e) => setHasRationCard(e.target.value as 'unknown' | 'yes' | 'no')}
+                      >
+                        <option value="unknown">Unsure</option>
+                        <option value="yes">Yes</option>
+                        <option value="no">No</option>
+                      </select>
+                    </div>
+                    <div className="flex items-end">
+                      <button type="submit" disabled={loading} className="btn-primary w-full px-3 py-2 text-xs">
+                        {loading ? 'Checking...' : 'Update Matches'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {/* Search + Compact Filters */}
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1 sm:max-w-xs">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#66796F]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Search government schemes"
+                    placeholder="Search benefits..."
+                    className="input-field !pl-9"
+                    value={schemeSearch}
+                    onChange={(e) => setSchemeSearch(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filter schemes by match status"
+                    className="input-field w-40"
+                    value={matchFilter}
+                    onChange={(e) => setMatchFilter(e.target.value as MatchFilter)}
+                  >
+                    <option value="all">All ({schemeCounts.total})</option>
+                    <option value="may_qualify">May Qualify ({schemeCounts.mayQualify})</option>
+                    <option value="needs_more_details">Needs Info ({schemeCounts.needsInfo})</option>
+                    <option value="likely_does_not_match">Unlikely ({schemeCounts.unlikely})</option>
+                  </select>
+
+                  <select
+                    aria-label="Filter schemes by topic"
+                    className="input-field w-40"
+                    value={topicFilter}
+                    onChange={(e) => setTopicFilter(e.target.value as TopicFilter)}
+                  >
+                    <option value="all">All Topics</option>
+                    <option value="seniors">Senior Citizens</option>
+                    <option value="girl_child">Girl Child</option>
+                    <option value="health">Healthcare</option>
+                    <option value="welfare">Welfare</option>
+                  </select>
+
+                  {hasSchemeFilters && (
+                    <button type="button" onClick={resetSchemeFilters} className="btn-secondary px-3 py-2 text-xs">
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {filteredSchemes.length === 0 ? (
+                <p className="py-6 text-center text-xs text-[#66796F]">No schemes match these filters.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredSchemes.map((scheme) => {
+                    const meta = MATCH_META[scheme.match_status] || MATCH_META.needs_more_details;
+                    const detailsOpen = Boolean(expandedSchemeIds[scheme.id]);
+                    return (
+                      <article
+                        key={scheme.id}
+                        className={`rounded-lg border bg-[#172720] p-4 ${meta.borderClass}`}
+                      >
+                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="text-sm font-semibold text-[#E7F0EA]">{scheme.title}</h4>
+                              <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}`}>
+                                {meta.shortLabel}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#91A49A]">{scheme.possible_benefit_or_cost}</p>
+                            <p className="text-[11px] text-[#66796F]">{scheme.authority}</p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              aria-expanded={detailsOpen}
+                              onClick={() =>
+                                setExpandedSchemeIds((prev) => ({ ...prev, [scheme.id]: !detailsOpen }))
+                              }
+                              className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
+                            >
+                              <span>{detailsOpen ? 'Hide details' : 'View details'}</span>
+                              {detailsOpen ? (
+                                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                            </button>
+
+                            <a
+                              href={scheme.official_source_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#16C79A]/35 bg-[#121E19] px-2.5 py-1.5 text-xs font-semibold text-[#16C79A] hover:bg-[#142921]"
+                            >
+                              <span>Official portal</span>
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          </div>
+                        </div>
+
+                        {detailsOpen && (
+                          <div className="mt-3 space-y-2 border-t border-[#24372E] pt-3 text-xs text-[#91A49A]">
+                            <p>{scheme.why_relevant}</p>
+                            {scheme.missing_eligibility_details.length > 0 && (
+                              <ul className="list-disc space-y-0.5 pl-4 text-[#E7F0EA]">
+                                {scheme.missing_eligibility_details.map((detail, idx) => (
+                                  <li key={`${scheme.id}-cond-${idx}`}>{detail}</li>
+                                ))}
+                              </ul>
+                            )}
+                            <p className="text-[11px] text-[#66796F]">
+                              {scheme.disclaimer} · Checked {scheme.last_checked_at}
+                            </p>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
         </>

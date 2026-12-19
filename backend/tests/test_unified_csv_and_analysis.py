@@ -374,7 +374,11 @@ def test_gemini_active_session_tools_grounded_end_to_end() -> None:
     user = UserContext(user_id=DEMO_USER_ID, display_name="Ananya", is_demo_user=True)
     svc = ChatService(settings=settings, repo=repo, gemini_client_factory=lambda _k: SimpleNamespace(models=_FakeModels()))
 
-    reply = svc.send_message(DEMO_HOUSEHOLD_ID, user, "Why is my financial stability assessment where it is?")
+    reply = svc.send_message(
+        DEMO_HOUSEHOLD_ID,
+        user,
+        "Why is my financial stability assessment where it is and what SEBI advice applies?",
+    )
     assert reply.gemini_active is True
     assert "get_household_financial_summary" in reply.tool_calls_used
     assert "get_financial_stability_assessment" in reply.tool_calls_used
@@ -502,15 +506,20 @@ def test_ask_ai_phase7_scenarios_with_5month_history_context_switch_and_auth() -
             gemini_client_factory=lambda _k: SimpleNamespace(models=_ControlledGeminiModels()),
         )
 
-        # Test 1: Basic connection
+        # Test 1: Greeting / Beginner starter matches Rulebook R01 deterministically; outside topic uses Gemini Fallback R13
         r1 = svc.send_message(DEMO_HOUSEHOLD_ID, user, "Hello, what can you help me with?", analysis_session_id=sid)
-        assert r1.gemini_active is True
+        assert r1.gemini_active is False
+        assert r1.decision_metadata is not None and "R01" in r1.decision_metadata.matched_rule_ids
 
-        # Test 2: Monthly expense question
+        r1_gemini = svc.send_message(DEMO_HOUSEHOLD_ID, user, "Explain Indian municipal bonds", analysis_session_id=sid)
+        assert r1_gemini.gemini_active is True
+        assert r1_gemini.decision_metadata is not None and r1_gemini.decision_metadata.decision == "C"
+
+        # Test 2: Monthly expense question (deterministic Rulebook R02)
         r2 = svc.send_message(DEMO_HOUSEHOLD_ID, user, "What is my total monthly expense?", analysis_session_id=sid)
         assert "71,913" in r2.reply and "spendwise_ai_synthetic_5400.csv" in r2.reply
 
-        # Test 3: 5-month analysis
+        # Test 3: 5-month analysis (deterministic Rulebook R03)
         r3 = svc.send_message(DEMO_HOUSEHOLD_ID, user, "Tell me about my expenses for the last 5 months.", analysis_session_id=sid)
         assert "get_monthly_expense_history" in r3.tool_calls_used
         assert "2025-08" in r3.reply and "2025-12" in r3.reply and "Highest: 2025-10" in r3.reply
@@ -519,9 +528,10 @@ def test_ask_ai_phase7_scenarios_with_5month_history_context_switch_and_auth() -
         r4 = svc.send_message(DEMO_HOUSEHOLD_ID, user, "What is my total income?", analysis_session_id=f"manual:{DEMO_HOUSEHOLD_ID}")
         assert "160,000" in r4.reply and "Manual Household Ledger" in r4.reply
 
-        # Test 5: Missing live data refused honestly
+        # Test 5: Missing live data refused honestly (Decision E)
         r5 = svc.send_message(DEMO_HOUSEHOLD_ID, user, "What is the current live SBI FD interest rate?", analysis_session_id=sid)
         assert "not connected" in r5.reply.lower()
+        assert r5.decision_metadata is not None and r5.decision_metadata.decision == "E"
     finally:
         if sid:
             try:

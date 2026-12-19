@@ -1,17 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  AlertTriangle,
-  CalendarClock,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  HelpCircle,
-  Info,
-  Landmark,
-  Sparkles,
-  TrendingUp,
-} from 'lucide-react';
+import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Download } from 'lucide-react';
 import {
   Area,
   Bar,
@@ -43,7 +31,7 @@ interface InsightsTabProps {
   onRunForecast: (horizonMonths: number) => Promise<void>;
 }
 
-const CHART_COLORS = ['#0F7A55', '#0B1F3A', '#42546D', '#2E6F5E', '#6B7E99', '#9FB0C7'];
+const CHART_COLORS = ['#16C79A', '#D9B66F', '#26A982', '#E47777', '#5EEAD4', '#66796F'];
 const HORIZON_OPTIONS = [3, 6, 12, 24] as const;
 
 type CombinedForecastPoint = {
@@ -75,12 +63,13 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
   const [forecastHorizon, setForecastHorizon] = useState(12);
   const [forecastErr, setForecastErr] = useState<string | null>(null);
   const [showAllFormulas, setShowAllFormulas] = useState(false);
+  const [expandedResilienceKeys, setExpandedResilienceKeys] = useState<Record<string, boolean>>({});
   const [trendView, setTrendView] = useState<'chart' | 'table'>('chart');
   const [showForecastTable, setShowForecastTable] = useState(false);
   const [showUncertaintyGuide, setShowUncertaintyGuide] = useState(false);
   const [showFiveYearAssumptions, setShowFiveYearAssumptions] = useState(false);
+  const [showScenarioInputs, setShowScenarioInputs] = useState(true);
 
-  // Editable 1-Year & 10-Year Scenario Controls
   const [initialSavings, setInitialSavings] = useState('250000');
   const [monthlyContribution, setMonthlyContribution] = useState('20000');
   const [stepUpPct, setStepUpPct] = useState('5');
@@ -132,7 +121,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
       });
       setProjection(res);
     } catch (err) {
-      setScenarioErr(err instanceof Error ? err.message : 'Unable to update scenarios right now.');
+      setScenarioErr(err instanceof Error ? err.message : 'Unable to update savings scenarios.');
     } finally {
       setScenarioBusy(false);
     }
@@ -221,8 +210,8 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
 
   if (!activeSummary) {
     return (
-      <div className="card-surface p-8 text-center text-sm text-[#42546D]">
-        Loading overall household insights and forecasts...
+      <div className="card-surface p-8 text-center text-sm text-[#91A49A]">
+        Loading financial insights...
       </div>
     );
   }
@@ -244,157 +233,95 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
     unifiedAnalysis?.session.session_name || activeSummary.household_name
   ).replace(/\s*\(Demo\)/gi, '');
 
-  const concernsCount =
-    activeSummary.upcoming_commitments.length +
-    (activeSummary.cashflow.available_balance < 0 ? 1 : 0) +
-    (unifiedAnalysis?.calculation_warnings.length || 0);
+  const fiveYearRow = projection?.yearly_series.find((y) => y.year === 5) || null;
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header, Data Provenance Legend & Report Download */}
-      <section aria-label="Insights header" className="card-surface space-y-4 p-5 sm:p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="min-w-0 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#0F7A55]">
-              {isCsvActive ? `Uploaded CSV · ${displaySourceName}` : `Manual Ledger · ${activeSummary.period_label}`}
-            </p>
-            <h2 className="text-2xl font-bold text-[#0B1F3A] [overflow-wrap:anywhere]">
-              Financial Insights &amp; Outlook
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            disabled={downloading}
-            onClick={handleDownloadReport}
-            className="btn-primary inline-flex shrink-0 items-center justify-center gap-2 px-4 py-2.5 text-sm"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            <span>{downloading ? 'Preparing...' : 'Download report'}</span>
-          </button>
+    <div className="space-y-4">
+      {/* 1. Insights Header (My-ui.docx Page 2) */}
+      <section aria-label="Insights header" className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold tracking-tight text-[#E7F0EA] sm:text-2xl">Insights</h2>
+          <p className="text-xs text-[#91A49A] [overflow-wrap:anywhere]">
+            Key metrics, stability checks, and projections for {isCsvActive ? displaySourceName : activeSummary.period_label}
+          </p>
         </div>
 
-        {/* Provenance Key: Clearly distinguish Recorded vs Calculated vs Forecast vs Scenario */}
-        <div className="grid grid-cols-1 gap-2 border-t border-[#DCE3EE] pt-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 font-semibold text-[#0B1F3A]">
-              Recorded
-            </span>
-            <span className="text-[#42546D]">Actual entries or CSV data</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2 py-0.5 font-semibold text-[#0F7A55]">
-              Calculated
-            </span>
-            <span className="text-[#42546D]">Exact math from your records</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded border border-[#0B1F3A]/25 bg-[#FFFFFF] px-2 py-0.5 font-semibold text-[#0B1F3A]">
-              Forecast
-            </span>
-            <span className="text-[#42546D]">Model range (not guaranteed)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 rounded border border-[#DCE3EE] bg-[#FFFFFF] px-2 py-0.5 font-semibold text-[#42546D]">
-              Scenario
-            </span>
-            <span className="text-[#42546D]">Based on your assumptions</span>
-          </div>
-        </div>
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={handleDownloadReport}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#16C79A]/40 bg-[#121E19] px-3.5 py-2 text-xs font-semibold text-[#16C79A] transition-colors hover:bg-[#172720] disabled:opacity-50"
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{downloading ? 'Preparing...' : 'Download Report'}</span>
+        </button>
       </section>
 
       {downloadError && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+          className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-4 py-3 text-xs text-[#E47777]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{downloadError}</span>
         </div>
       )}
 
-      {/* 2. Current Position Highlights (4-card clean grid) */}
-      <section aria-label="Current financial highlights" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 2. Top 3 Dark KPI Cards */}
+      <section aria-label="Key financial indicators" className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="card-surface p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Money Left / Mo</p>
-            <span className="rounded border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0F7A55]">
-              Calculated
-            </span>
-          </div>
+          <p className="text-[11px] font-medium text-[#91A49A]">Annualized Net Surplus</p>
           <p
-            className={`mt-1.5 text-xl font-bold tabular-nums ${
-              activeSummary.cashflow.available_balance < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
+            className={`mt-1 text-2xl font-bold tabular-nums ${
+              activeSummary.cashflow.available_balance < 0 ? 'text-[#E47777]' : 'text-[#16C79A]'
             }`}
           >
-            {formatInr(activeSummary.cashflow.available_balance)}
+            {formatInr(activeSummary.cashflow.available_balance * 12)}
+            <span className="ml-1 text-xs font-medium text-[#66796F]">/ yr</span>
           </p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            Yearly pace: {formatInr(activeSummary.cashflow.available_balance * 12)}/yr
-          </p>
-        </div>
-
-        <div className="card-surface p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Income &amp; Expenses</p>
-            <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[10px] font-semibold text-[#0B1F3A]">
-              Recorded
-            </span>
-          </div>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
-            {formatInr(activeSummary.cashflow.confirmed_income)}
-          </p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            Expenses: {formatInr(activeSummary.cashflow.recorded_expenses)}
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">
+            12 x current monthly surplus ({formatInr(activeSummary.cashflow.available_balance)})
           </p>
         </div>
 
         <div className="card-surface p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Debt &amp; EMIs</p>
-            <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[10px] font-semibold text-[#0B1F3A]">
-              Recorded
-            </span>
-          </div>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">{formatInr(totalDebtOutstanding)}</p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            EMIs: {formatInr(activeSummary.cashflow.monthly_loan_emis)}/mo ({emiIncomeRatioPct}% of income)
+          <p className="text-[11px] font-medium text-[#91A49A]">Active Debt Outstanding</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#E7F0EA]">{formatInr(totalDebtOutstanding)}</p>
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">
+            Monthly EMIs: {formatInr(activeSummary.cashflow.monthly_loan_emis)} ({emiIncomeRatioPct}% of income)
           </p>
         </div>
 
         <div className="card-surface p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#42546D]">Goal Progress</p>
-            <span className="rounded border border-[#0F7A55]/30 bg-[#0F7A55]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0F7A55]">
-              Calculated
-            </span>
-          </div>
-          <p className="mt-1.5 text-xl font-bold tabular-nums text-[#0B1F3A]">
+          <p className="text-[11px] font-medium text-[#91A49A]">Goal Progress Total</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-[#16C79A]">
             {activeSummary.goals_overview.overall_progress_percent}%
           </p>
-          <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-            {formatInr(activeSummary.goals_overview.total_saved)} of {formatInr(activeSummary.goals_overview.total_target)} across{' '}
+          <p className="mt-1 text-[11px] text-[#66796F] tabular-nums">
+            {formatInr(activeSummary.goals_overview.total_saved)} of{' '}
+            {formatInr(activeSummary.goals_overview.total_target)} ·{' '}
             {isCsvActive ? activeSummary.goals_overview.total_goals : goals.length} goal(s)
           </p>
         </div>
       </section>
 
-      {/* 3. Household Financial Health Overview (Stability Score + Resilience Indicators) */}
+      {/* 3. Financial Stability */}
       {unifiedAnalysis && <StabilityCard assessment={unifiedAnalysis.stability_assessment} />}
 
-      <section aria-label="Financial resilience indicators" className="card-surface space-y-4 p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* 4. Financial Resilience Checks (Structured Expandable Rows — My-ui.docx Page 2) */}
+      <section aria-label="Financial resilience" className="card-surface p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
           <div>
-            <h3 className="text-base font-bold text-[#0B1F3A]">Financial Resilience</h3>
-            <p className="text-xs text-[#42546D]">Ability to handle unexpected costs and debt.</p>
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Financial Resilience Checks</h3>
+            <p className="text-[11px] text-[#66796F]">Calculated ratios with formulas available on expand</p>
           </div>
           <button
             type="button"
             aria-expanded={showAllFormulas}
             onClick={() => setShowAllFormulas((v) => !v)}
-            className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[#16C79A] hover:underline"
           >
-            <span>{showAllFormulas ? 'Hide formulas' : 'Show formulas'}</span>
+            <span>{showAllFormulas ? 'Collapse all' : 'Expand all'}</span>
             {showAllFormulas ? (
               <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
@@ -403,57 +330,64 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {activeSummary.resilience_indicators.map((ind) => (
-            <div key={ind.name} className="card-subtle space-y-2 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-[#42546D]">{ind.name}</h4>
-                <span
-                  className={`shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums ${
-                    ind.status === 'needs_attention'
-                      ? 'border-[#B91C1C]/30 bg-[#FEF2F2] text-[#B91C1C]'
-                      : ind.status === 'healthy'
-                        ? 'border-[#0F7A55]/30 bg-[#0F7A55]/10 text-[#0F7A55]'
-                        : 'border-[#DCE3EE] bg-[#FFFFFF] text-[#0B1F3A]'
-                  }`}
-                >
-                  {ind.value_display}
-                </span>
-              </div>
-              {showAllFormulas && (
-                <div className="space-y-1 border-t border-[#DCE3EE] pt-2 text-[11px] text-[#42546D]">
-                  <p>
-                    <strong className="text-[#0B1F3A]">Formula:</strong> {ind.formula}
-                  </p>
-                  <p>
-                    <strong className="text-[#0B1F3A]">Caveat:</strong> {ind.caveat}
-                  </p>
+        <ul className="divide-y divide-[#1D2E26]">
+          {activeSummary.resilience_indicators.map((ind) => {
+            const isRowOpen = showAllFormulas || Boolean(expandedResilienceKeys[ind.name]);
+            const pillClass =
+              ind.status === 'needs_attention'
+                ? 'border-[#E47777]/35 bg-[#E47777]/15 text-[#E47777]'
+                : ind.status === 'healthy'
+                  ? 'border-[#16C79A]/35 bg-[#16C79A]/15 text-[#16C79A]'
+                  : 'border-[#D9B66F]/35 bg-[#D9B66F]/15 text-[#D9B66F]';
+            return (
+              <li key={ind.name} className="py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-[#E7F0EA]">{ind.name}</span>
+                  <div className="flex items-center gap-3">
+                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${pillClass}`}>
+                      {ind.value_display}
+                    </span>
+                    <button
+                      type="button"
+                      aria-expanded={isRowOpen}
+                      onClick={() =>
+                        setExpandedResilienceKeys((prev) => ({
+                          ...prev,
+                          [ind.name]: !Boolean(prev[ind.name]),
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#91A49A] hover:text-[#16C79A]"
+                    >
+                      <span>View analysis</span>
+                      {isRowOpen ? (
+                        <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                 </div>
-              )}
-            </div>
-          ))}
-        </div>
+                {isRowOpen && (
+                  <p className="mt-2 rounded-md bg-[#172720] px-3 py-2 text-[11px] leading-snug text-[#91A49A]">
+                    <strong className="text-[#E7F0EA]">Formula:</strong> {ind.formula} · {ind.caveat}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
-      {/* 4. Income & Expense Trends + Spending Category Analysis */}
-      <section aria-label="Income, expenses, and category breakdown" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Monthly Income, Expenses, Repayments & Surplus */}
-        <div className="card-surface space-y-4 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A]">Income, Expenses &amp; Monthly Surplus</h3>
-              <p className="text-xs text-[#42546D]">
-                {isCsvActive
-                  ? `Historical monthly records from ${displaySourceName}`
-                  : 'Recorded monthly income vs. spending and EMI repayments'}
-              </p>
-            </div>
-
-            <div role="group" aria-label="Trend view toggle" className="inline-flex rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-1">
+      {/* 5. Income vs Expenses & EMIs + Spending by Category Charts */}
+      <section aria-label="Income, expenses, and category breakdown" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="card-surface space-y-3 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Income vs. Expenses &amp; EMIs</h3>
+            <div role="group" aria-label="Trend view toggle" className="inline-flex rounded-lg border border-[#24372E] bg-[#172720] p-0.5">
               {(
                 [
                   ['chart', 'Chart'],
-                  ['table', 'Monthly Table'],
+                  ['table', 'Table'],
                 ] as const
               ).map(([view, label]) => (
                 <button
@@ -461,8 +395,8 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                   type="button"
                   onClick={() => setTrendView(view)}
                   aria-pressed={trendView === view}
-                  className={`min-h-[36px] rounded-md px-3 text-xs font-semibold transition ${
-                    trendView === view ? 'bg-[#0B1F3A] text-[#FFFFFF]' : 'text-[#42546D] hover:text-[#0B1F3A]'
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    trendView === view ? 'bg-[#121E19] text-[#16C79A]' : 'text-[#91A49A] hover:text-[#E7F0EA]'
                   }`}
                 >
                   {label}
@@ -472,49 +406,61 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
           </div>
 
           {trendView === 'chart' ? (
-            <div className="h-64 w-full">
+            <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={activeSummary.monthly_series} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" vertical={false} />
-                  <XAxis dataKey="month" stroke="#42546D" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#42546D" fontSize={11} tickLine={false} tickFormatter={(v) => formatInrCompact(Number(v))} />
-                  <Tooltip formatter={(val: number) => formatInr(val)} />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar dataKey="income" name="Income" fill="#0F7A55" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="expenses" name="Expenses" fill="#0B1F3A" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="repayments" name="Repayments (EMIs)" fill="#7C8FA6" radius={[4, 4, 0, 0]} />
+                <BarChart data={activeSummary.monthly_series} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#24372E" vertical={false} />
+                  <XAxis dataKey="month" stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => formatInrCompact(Number(v))} />
+                  <Tooltip
+                    formatter={(val: number) => formatInr(val)}
+                    cursor={{ fill: 'rgba(22, 199, 154, 0.08)' }}
+                    contentStyle={{
+                      backgroundColor: '#121E19',
+                      borderColor: '#24372E',
+                      borderRadius: '0.5rem',
+                      color: '#E7F0EA',
+                      fontSize: '12px',
+                    }}
+                    labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                    itemStyle={{ color: '#E7F0EA' }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: '#91A49A' }} />
+                  <Bar dataKey="income" name="Income" fill="#16C79A" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="expenses" name="Expenses" fill="#E47777" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="repayments" name="EMIs" fill="#D9B66F" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           ) : (
-            <div className="max-h-72 overflow-auto">
+            <div className="max-h-60 overflow-auto">
               <table className="w-full text-left text-xs tabular-nums">
                 <thead>
-                  <tr className="border-b border-[#DCE3EE] text-[#42546D]">
-                    <th className="py-2 pr-2 font-semibold">Month</th>
-                    <th className="py-2 pr-2 text-right font-semibold">Income</th>
-                    <th className="py-2 pr-2 text-right font-semibold">Expenses</th>
-                    <th className="py-2 pr-2 text-right font-semibold">EMIs</th>
-                    <th className="py-2 text-right font-semibold">Surplus</th>
-                    {isCsvActive && <th className="py-2 pl-2 text-right font-semibold">Savings Bal.</th>}
+                  <tr className="border-b border-[#24372E] text-[#66796F]">
+                    <th className="py-2 pr-2 font-medium">Month</th>
+                    <th className="py-2 pr-2 text-right font-medium">Income</th>
+                    <th className="py-2 pr-2 text-right font-medium">Expenses</th>
+                    <th className="py-2 pr-2 text-right font-medium">EMIs</th>
+                    <th className="py-2 text-right font-medium">Balance</th>
+                    {isCsvActive && <th className="py-2 pl-2 text-right font-medium">Savings Bal.</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DCE3EE]/60">
+                <tbody className="divide-y divide-[#1D2E26]">
                   {isCsvActive && unifiedAnalysis && unifiedAnalysis.monthly_trends.length > 0
                     ? unifiedAnalysis.monthly_trends.map((m, idx) => (
                         <tr key={String(m.month || idx)}>
-                          <td className="py-2 pr-2 font-semibold text-[#0B1F3A]">{String(m.month)}</td>
-                          <td className="py-2 pr-2 text-right text-[#0F7A55]">{formatInr(Number(m.income || 0))}</td>
-                          <td className="py-2 pr-2 text-right text-[#0B1F3A]">{formatInr(Number(m.expenses || 0))}</td>
-                          <td className="py-2 pr-2 text-right text-[#42546D]">{formatInr(Number(m.repayments || 0))}</td>
+                          <td className="py-2 pr-2 font-semibold text-[#E7F0EA]">{String(m.month)}</td>
+                          <td className="py-2 pr-2 text-right text-[#16C79A]">{formatInr(Number(m.income || 0))}</td>
+                          <td className="py-2 pr-2 text-right text-[#E47777]">{formatInr(Number(m.expenses || 0))}</td>
+                          <td className="py-2 pr-2 text-right text-[#91A49A]">{formatInr(Number(m.repayments || 0))}</td>
                           <td
                             className={`py-2 text-right font-semibold ${
-                              Number(m.surplus || 0) < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
+                              Number(m.surplus || 0) < 0 ? 'text-[#E47777]' : 'text-[#16C79A]'
                             }`}
                           >
-                            {m.surplus !== null && m.surplus !== undefined ? formatInr(Number(m.surplus)) : 'Missing'}
+                            {m.surplus !== null && m.surplus !== undefined ? formatInr(Number(m.surplus)) : '—'}
                           </td>
-                          <td className="py-2 pl-2 text-right text-[#0B1F3A]">
+                          <td className="py-2 pl-2 text-right text-[#E7F0EA]">
                             {m.savings_balance !== null && m.savings_balance !== undefined
                               ? formatInr(Number(m.savings_balance))
                               : '—'}
@@ -525,13 +471,13 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                         const rowSurplus = m.income - m.expenses - m.repayments;
                         return (
                           <tr key={m.month}>
-                            <td className="py-2 pr-2 font-semibold text-[#0B1F3A]">{m.month}</td>
-                            <td className="py-2 pr-2 text-right text-[#0F7A55]">{formatInr(m.income)}</td>
-                            <td className="py-2 pr-2 text-right text-[#0B1F3A]">{formatInr(m.expenses)}</td>
-                            <td className="py-2 pr-2 text-right text-[#42546D]">{formatInr(m.repayments)}</td>
+                            <td className="py-2 pr-2 font-semibold text-[#E7F0EA]">{m.month}</td>
+                            <td className="py-2 pr-2 text-right text-[#16C79A]">{formatInr(m.income)}</td>
+                            <td className="py-2 pr-2 text-right text-[#E47777]">{formatInr(m.expenses)}</td>
+                            <td className="py-2 pr-2 text-right text-[#91A49A]">{formatInr(m.repayments)}</td>
                             <td
                               className={`py-2 text-right font-semibold ${
-                                rowSurplus < 0 ? 'text-[#B91C1C]' : 'text-[#0F7A55]'
+                                rowSurplus < 0 ? 'text-[#E47777]' : 'text-[#16C79A]'
                               }`}
                             >
                               {formatInr(rowSurplus)}
@@ -545,57 +491,63 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
           )}
         </div>
 
-        {/* Spending Category Analysis */}
-        <div className="card-surface space-y-4 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-[#0B1F3A]">Spending Category Analysis</h3>
-              <p className="text-xs text-[#42546D]">Share of recorded household expenses by category</p>
-            </div>
-            <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2 py-0.5 text-[11px] font-medium text-[#42546D]">
-              Recorded
-            </span>
+        <div className="card-surface space-y-3 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Spending by Category</h3>
+            <span className="text-[11px] text-[#66796F]">Shared</span>
           </div>
 
           {activeSummary.category_spending.length === 0 ? (
-            <div className="flex h-64 items-center justify-center text-sm text-[#42546D]">
+            <div className="flex h-60 items-center justify-center text-xs text-[#66796F]">
               No category expenses recorded yet.
             </div>
           ) : (
             <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-              <div className="h-60 w-full">
+              <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
                       data={activeSummary.category_spending}
                       dataKey="amount"
                       nameKey="category"
-                      innerRadius={52}
-                      outerRadius={84}
+                      innerRadius={48}
+                      outerRadius={78}
                       paddingAngle={2}
+                      stroke="none"
                     >
                       {activeSummary.category_spending.map((entry, idx) => (
                         <Cell key={entry.category} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(val: number) => formatInr(val)} />
+                    <Tooltip
+                      formatter={(val: number) => formatInr(val)}
+                      contentStyle={{
+                        backgroundColor: '#121E19',
+                        borderColor: '#24372E',
+                        borderRadius: '0.5rem',
+                        color: '#E7F0EA',
+                        fontSize: '12px',
+                      }}
+                      labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                      itemStyle={{ color: '#E7F0EA' }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <ul className="space-y-2.5 text-xs">
+              <ul className="space-y-2 text-xs">
                 {activeSummary.category_spending.slice(0, 6).map((c, idx) => {
                   const pct = totalCategoryExpenses > 0 ? Math.round((c.amount / totalCategoryExpenses) * 100) : 0;
                   return (
                     <li key={c.category} className="flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-2">
                         <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          className="h-2 w-2 shrink-0 rounded-full"
                           style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
                         />
-                        <span className="truncate font-medium text-[#0B1F3A]">{c.category}</span>
+                        <span className="truncate font-medium text-[#91A49A]">{c.category}</span>
                       </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-[#0B1F3A]">
-                        {formatInr(c.amount)} <span className="text-[#42546D]">({pct}%)</span>
+                      <span className="shrink-0 font-semibold tabular-nums text-[#E7F0EA]">
+                        {formatInr(c.amount)} ({pct}%)
                       </span>
                     </li>
                   );
@@ -606,61 +558,38 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
         </div>
       </section>
 
-      {/* 5. EMI & Debt Patterns + Upcoming Financial Concerns */}
-      <section aria-label="Debt patterns and upcoming concerns" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Upcoming Financial Concerns */}
-        <div className="card-surface space-y-4 p-5 sm:p-6">
+      {/* 6. Upcoming Risks & Loans Overview */}
+      <section aria-label="Upcoming bills and loans" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="card-surface space-y-3 p-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
-                <CalendarClock className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">Upcoming Financial Concerns</h3>
-                <p className="text-xs text-[#42546D]">Scheduled bills, tight budget warnings &amp; data notes</p>
-              </div>
-            </div>
-            <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2.5 py-0.5 text-xs font-semibold text-[#0B1F3A] tabular-nums">
-              {concernsCount} item(s)
-            </span>
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">What Needs Attention</h3>
           </div>
 
           {activeSummary.cashflow.available_balance < 0 && (
-            <div className="flex items-start gap-2 rounded-lg border border-[#B91C1C]/40 bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
+            <div className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 p-3 text-xs text-[#E47777]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                <strong>Negative monthly surplus:</strong> Recorded expenses and commitments exceed confirmed income by{' '}
+                Spending and commitments exceed income by{' '}
                 {formatInr(Math.abs(activeSummary.cashflow.available_balance))}.
               </span>
             </div>
           )}
 
           {activeSummary.upcoming_commitments.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-4 text-xs text-[#42546D]">
-              No individual upcoming bills or due dates flagged in this active view.
-            </p>
+            <p className="text-xs text-[#66796F]">No overdue or upcoming bills flagged right now.</p>
           ) : (
-            <ul className="divide-y divide-[#DCE3EE]">
+            <ul className="divide-y divide-[#1D2E26]">
               {activeSummary.upcoming_commitments.slice(0, 5).map((item) => {
                 const isOverdue = item.status.toLowerCase() === 'overdue';
                 return (
-                  <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-xs">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#0B1F3A]">{item.title}</p>
-                      <p className="text-xs text-[#42546D]">
-                        Due {formatDateShort(item.due_date)}
-                        {item.is_autopay ? ' · Auto-pay on' : ' · Manual pay'}
-                      </p>
+                      <p className="truncate font-semibold text-[#E7F0EA]">{item.title}</p>
+                      <p className="text-[#66796F]">Due {formatDateShort(item.due_date)}</p>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">
-                      <p className="text-sm font-bold text-[#0B1F3A]">{formatInr(item.amount)}</p>
-                      <span
-                        className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                          isOverdue ? 'bg-[#FEF2F2] text-[#B91C1C]' : 'bg-[#F7F9FC] text-[#42546D]'
-                        }`}
-                      >
-                        {isOverdue ? 'Overdue' : item.status}
-                      </span>
+                      <p className="font-semibold text-[#E7F0EA]">{formatInr(item.amount)}</p>
+                      {isOverdue && <span className="font-semibold text-[#E47777]">Overdue</span>}
                     </div>
                   </li>
                 );
@@ -669,8 +598,7 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
           )}
 
           {unifiedAnalysis && unifiedAnalysis.calculation_warnings.length > 0 && (
-            <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs text-[#42546D] space-y-1">
-              <p className="font-bold text-[#0B1F3A]">Data &amp; Quality Notes</p>
+            <div className="space-y-1 border-t border-[#24372E] pt-2 text-xs text-[#D9B66F]">
               {unifiedAnalysis.calculation_warnings.map((w, idx) => (
                 <p key={idx}>• {w}</p>
               ))}
@@ -678,94 +606,70 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
           )}
         </div>
 
-        {/* EMI & Debt Patterns */}
-        <div className="card-surface space-y-4 p-5 sm:p-6">
+        <div className="card-surface space-y-3 p-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0F7A55]/10 text-[#0F7A55]">
-                <Landmark className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-[#0B1F3A]">EMI &amp; Debt Patterns</h3>
-                <p className="text-xs text-[#42546D]">Active loans, monthly EMI burden &amp; remaining balances</p>
-              </div>
-            </div>
-            <span className="rounded border border-[#DCE3EE] bg-[#F7F9FC] px-2.5 py-0.5 text-xs font-semibold text-[#0B1F3A] tabular-nums">
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">Loans &amp; Monthly EMIs</h3>
+            <span className="text-xs font-semibold text-[#16C79A] tabular-nums">
               {emiIncomeRatioPct}% of income
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="card-subtle p-3">
-              <p className="text-xs text-[#42546D]">Total Monthly EMIs</p>
-              <p className="mt-0.5 text-lg font-bold tabular-nums text-[#0B1F3A]">
+          <div className="grid grid-cols-2 gap-4 border-b border-[#24372E] pb-3">
+            <div>
+              <p className="text-xs text-[#91A49A]">Monthly EMIs</p>
+              <p className="text-lg font-bold tabular-nums text-[#E7F0EA]">
                 {formatInr(activeSummary.cashflow.monthly_loan_emis)}/mo
               </p>
             </div>
-            <div className="card-subtle p-3">
-              <p className="text-xs text-[#42546D]">Total Balance Left</p>
-              <p className="mt-0.5 text-lg font-bold tabular-nums text-[#0B1F3A]">
-                {formatInr(totalDebtOutstanding)}
-              </p>
+            <div>
+              <p className="text-xs text-[#91A49A]">Total Loan Left</p>
+              <p className="text-lg font-bold tabular-nums text-[#E7F0EA]">{formatInr(totalDebtOutstanding)}</p>
             </div>
           </div>
 
           {!isCsvActive && activeLoans.length > 0 ? (
-            <ul className="divide-y divide-[#DCE3EE]">
+            <ul className="divide-y divide-[#1D2E26]">
               {activeLoans.map((loan) => (
-                <li key={loan.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                <li key={loan.id} className="flex items-center justify-between gap-3 py-2 text-xs">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#0B1F3A]">
+                    <p className="truncate font-semibold text-[#E7F0EA]">
                       {loan.lender_name} · {loan.loan_type}
                     </p>
-                    <p className="text-[#42546D]">
-                      {loan.annual_interest_rate}% interest · {loan.remaining_months} months left
+                    <p className="text-[#66796F]">
+                      {loan.annual_interest_rate}% · {loan.remaining_months} months left
                     </p>
                   </div>
                   <div className="shrink-0 text-right tabular-nums">
-                    <p className="text-sm font-bold text-[#0B1F3A]">{formatInr(loan.emi_amount)}/mo</p>
-                    <p className="text-[#42546D]">Bal: {formatInr(loan.outstanding_principal)}</p>
+                    <p className="font-semibold text-[#E7F0EA]">{formatInr(loan.emi_amount)}/mo</p>
+                    <p className="text-[#66796F]">Left: {formatInr(loan.outstanding_principal)}</p>
                   </div>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="rounded-xl border border-dashed border-[#DCE3EE] bg-[#F7F9FC] p-4 text-xs text-[#42546D]">
+            <p className="text-xs text-[#66796F]">
               {isCsvActive
-                ? 'Active CSV figures reflect aggregated monthly loan obligations from cleansed household-month records.'
-                : 'No active loans recorded in the Manual Household Ledger.'}
+                ? 'CSV figures include monthly loan EMIs from uploaded records.'
+                : 'No active loans recorded.'}
             </p>
           )}
         </div>
       </section>
 
-      {/* 6. 12-Month Statistical Forecast & Historical Comparison (Chronos-Bolt) */}
+      {/* 7. Statistical Forecast (Chronos-Bolt) (My-ui.docx Page 2) */}
       {unifiedAnalysis && (
-        <section id="chronos-forecast" aria-label="12-month financial forecast" className="card-surface space-y-5 p-5 sm:p-6">
-          <div className="flex flex-col justify-between gap-4 border-b border-[#DCE3EE] pb-4 lg:flex-row lg:items-start">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B1F3A] text-[#FFFFFF]">
-                <TrendingUp className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">
-                    {forecastHorizon}-Month Forecast (Chronos-Bolt)
-                  </h3>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#0B1F3A]/25 bg-[#F7F9FC] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B1F3A]">
-                    <Sparkles className="h-3 w-3 text-[#0F7A55]" aria-hidden="true" />
-                    Estimates can vary
-                  </span>
-                </div>
-                <p className="text-xs text-[#42546D]">
-                  {unifiedAnalysis.forecast_readiness.reason}
-                </p>
-              </div>
+        <section id="chronos-forecast" aria-label="Financial forecast" className="card-surface space-y-4 p-5">
+          <div className="flex flex-col justify-between gap-3 border-b border-[#24372E] pb-3.5 lg:flex-row lg:items-center">
+            <div>
+              <h3 className="text-sm font-semibold text-[#E7F0EA]">
+                Statistical Forecast (Chronos-Bolt) · {forecastHorizon} Months
+              </h3>
+              <p className="text-[11px] text-[#91A49A]">{unifiedAnalysis.forecast_readiness.reason}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
               <div
-                className="inline-flex rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-1"
+                className="inline-flex rounded-lg border border-[#24372E] bg-[#172720] p-0.5"
                 role="group"
                 aria-label="Forecast horizon selector"
               >
@@ -775,8 +679,8 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                     type="button"
                     disabled={!unifiedAnalysis.forecast_readiness.supported || forecastBusy}
                     onClick={() => setForecastHorizon(m)}
-                    className={`min-h-[36px] rounded-md px-3 text-xs font-semibold transition ${
-                      forecastHorizon === m ? 'bg-[#0B1F3A] text-[#FFFFFF]' : 'text-[#42546D] hover:text-[#0B1F3A]'
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      forecastHorizon === m ? 'bg-[#121E19] text-[#16C79A]' : 'text-[#91A49A] hover:text-[#E7F0EA]'
                     }`}
                   >
                     {m}M
@@ -787,57 +691,31 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                 type="button"
                 disabled={!unifiedAnalysis.forecast_readiness.supported || forecastBusy}
                 onClick={handleRunForecast}
-                className="btn-navy px-4 py-2 text-xs"
+                className="btn-primary px-3.5 py-1.5 text-xs"
               >
-                {forecastBusy ? 'Generating Forecast...' : 'Generate Forecast'}
+                {forecastBusy ? 'Generating...' : 'Generate Forecast'}
               </button>
             </div>
-          </div>
-
-          {/* Plain-English Uncertainty Guide (Progressive Disclosure) */}
-          <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] px-4 py-3 text-xs text-[#42546D]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-medium text-[#0B1F3A]">
-                <HelpCircle className="h-4 w-4 text-[#0F7A55]" aria-hidden="true" />
-                Forecast ranges show low (p10), middle (p50), and high (p90) estimates — never guarantees.
-              </span>
-              <button
-                type="button"
-                aria-expanded={showUncertaintyGuide}
-                onClick={() => setShowUncertaintyGuide((v) => !v)}
-                className="font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
-              >
-                {showUncertaintyGuide ? 'Hide details' : 'Learn what p10 / p50 / p90 mean'}
-              </button>
-            </div>
-            {showUncertaintyGuide && (
-              <div className="mt-2.5 grid grid-cols-1 gap-2 border-t border-[#DCE3EE] pt-2.5 md:grid-cols-3">
-                <p>
-                  <strong className="text-[#0B1F3A]">Low (p10):</strong> Tighter months (~9 in 10 outcomes stay above this).
-                </p>
-                <p>
-                  <strong className="text-[#0B1F3A]">Middle (p50):</strong> Central path from past trends.
-                </p>
-                <p>
-                  <strong className="text-[#0B1F3A]">High (p90):</strong> Favorable months (~9 in 10 outcomes stay below this).
-                </p>
-              </div>
-            )}
           </div>
 
           {!unifiedAnalysis.forecast_readiness.supported && unifiedAnalysis.forecast_readiness.limitations.length > 0 && (
-            <div className="rounded-xl border border-[#DCE3EE] bg-[#FFFFFF] p-4 text-xs text-[#42546D] space-y-1">
-              <p className="font-bold text-[#0B1F3A]">Why forecasting needs more history here:</p>
+            <div className="space-y-1 text-xs text-[#91A49A]">
               {unifiedAnalysis.forecast_readiness.limitations.map((lim, idx) => (
                 <p key={idx}>• {lim}</p>
               ))}
             </div>
           )}
 
+          {unifiedAnalysis.forecast_readiness.supported && (!forecastData || forecastData.status !== 'ok') && (
+            <p className="rounded-lg border border-[#24372E] bg-[#172720] px-4 py-3 text-center text-xs text-[#91A49A]">
+              Select a horizon (3, 6, 12, or 24 months) and click <strong className="text-[#E7F0EA]">Generate Forecast</strong> to run Chronos-Bolt inference on your active dataset.
+            </p>
+          )}
+
           {forecastErr && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]"
+              className="flex items-start gap-2 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 p-3 text-xs text-[#E47777]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{forecastErr}</span>
@@ -846,31 +724,23 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
 
           {forecastData && forecastData.status === 'ok' && combinedForecastSeries.length > 0 && (
             <div className="space-y-4">
-              {/* Historical vs Forecast Summary Cards */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {[
-                  { title: 'Projected Income', block: forecastData.income_forecast, color: 'text-[#0F7A55]' },
-                  { title: 'Projected Expenses', block: forecastData.expense_forecast, color: 'text-[#0B1F3A]' },
-                  { title: 'Projected Net Cash Flow', block: forecastData.cashflow_forecast, color: 'text-[#0B1F3A]' },
+                  { title: 'Expected Income', block: forecastData.income_forecast, color: 'text-[#16C79A]' },
+                  { title: 'Expected Expenses', block: forecastData.expense_forecast, color: 'text-[#E47777]' },
+                  { title: 'Expected Balance Left', block: forecastData.cashflow_forecast, color: 'text-[#E7F0EA]' },
                 ].map(({ title, block, color }) => {
                   if (!block) return null;
-                  const lastHist = block.historical[block.historical.length - 1];
                   const nextFc = block.forecast[0];
                   return (
-                    <div key={title} className="card-subtle space-y-1.5 p-3.5">
-                      <p className="text-xs font-bold text-[#0B1F3A]">{title}</p>
-                      <p className={`text-lg font-bold tabular-nums ${color}`}>
-                        {nextFc ? `${formatInr(nextFc.median)}/mo` : 'Unavailable'}{' '}
-                        <span className="text-xs font-medium text-[#42546D]">(typical p50)</span>
+                    <div key={title} className="card-subtle p-3">
+                      <p className="text-[11px] font-medium text-[#91A49A]">{title}</p>
+                      <p className={`mt-0.5 text-lg font-bold tabular-nums ${color}`}>
+                        {nextFc ? `${formatInr(nextFc.median)}/mo` : '—'}
                       </p>
                       {nextFc && (
-                        <p className="text-xs text-[#42546D] tabular-nums">
-                          Next month range (p10–p90): {formatInr(nextFc.lower_p10)} to {formatInr(nextFc.upper_p90)}
-                        </p>
-                      )}
-                      {lastHist && (
-                        <p className="text-xs text-[#42546D] tabular-nums">
-                          Last recorded ({lastHist.month}): {formatInr(lastHist.value)}
+                        <p className="text-[11px] text-[#66796F] tabular-nums">
+                          Range: {formatInr(nextFc.lower_p10)} – {formatInr(nextFc.upper_p90)}
                         </p>
                       )}
                     </div>
@@ -878,180 +748,188 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCE3EE] bg-[#FFFFFF] px-4 py-2.5 text-xs text-[#42546D]">
-                <span className="font-medium text-[#0B1F3A]">{forecastData.trend_summary}</span>
-                <span>
-                  Solid = Recorded History · Dashed = Forecast Middle (p50) · Shaded = p10–p90 Range
-                </span>
-              </div>
-
-              <div className="h-72 w-full">
+              <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={combinedForecastSeries} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" vertical={false} />
-                    <XAxis dataKey="month" stroke="#42546D" fontSize={11} tickLine={false} />
-                    <YAxis stroke="#42546D" fontSize={11} tickLine={false} tickFormatter={(v) => formatInrCompact(Number(v))} />
+                  <ComposedChart data={combinedForecastSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#24372E" vertical={false} />
+                    <XAxis dataKey="month" stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => formatInrCompact(Number(v))} />
                     <Tooltip
                       formatter={(val: unknown) =>
                         Array.isArray(val)
                           ? `${formatInr(Number(val[0]))} – ${formatInr(Number(val[1]))}`
                           : formatInr(Number(val))
                       }
-                      contentStyle={{ borderRadius: '0.75rem', borderColor: '#DCE3EE', fontSize: '12px' }}
+                      cursor={{ stroke: '#24372E', strokeWidth: 1 }}
+                      contentStyle={{
+                        backgroundColor: '#121E19',
+                        borderColor: '#24372E',
+                        borderRadius: '0.5rem',
+                        color: '#E7F0EA',
+                        fontSize: '12px',
+                      }}
+                      labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                      itemStyle={{ color: '#E7F0EA' }}
                     />
-                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', color: '#91A49A' }} />
                     <Area
                       type="monotone"
                       dataKey="cashflow_range"
-                      name="Net Cash Flow Range (p10–p90)"
-                      fill="#DCE3EE"
+                      name="Possible Range (p10-p90)"
+                      fill="#16C79A"
                       stroke="none"
-                      fillOpacity={0.65}
+                      fillOpacity={0.14}
                     />
                     <Line
                       type="monotone"
                       dataKey="historical_income"
-                      name="Historical Income"
-                      stroke="#0F7A55"
-                      strokeWidth={2.2}
-                      dot={{ r: 2.5 }}
+                      name="Past Income"
+                      stroke="#16C79A"
+                      strokeWidth={2}
+                      dot={false}
                     />
                     <Line
                       type="monotone"
                       dataKey="historical_expenses"
-                      name="Historical Expenses"
-                      stroke="#0B1F3A"
+                      name="Past Expenses"
+                      stroke="#E47777"
                       strokeWidth={2}
-                      dot={{ r: 2.5 }}
+                      dot={false}
                     />
                     <Line
                       type="monotone"
                       dataKey="income_median"
-                      name="Forecast Income (p50)"
-                      stroke="#0F7A55"
-                      strokeWidth={2.5}
+                      name="Forecast Income"
+                      stroke="#26A982"
+                      strokeWidth={2.2}
                       strokeDasharray="5 4"
                     />
                     <Line
                       type="monotone"
                       dataKey="expenses_median"
-                      name="Forecast Expenses (p50)"
-                      stroke="#B91C1C"
+                      name="Forecast Expenses"
+                      stroke="#D9B66F"
                       strokeWidth={2}
                       strokeDasharray="5 4"
                     />
                     <Line
                       type="monotone"
                       dataKey="cashflow_median"
-                      name="Forecast Cash Flow (p50)"
-                      stroke="#42546D"
-                      strokeWidth={2.2}
+                      name="Forecast Balance"
+                      stroke="#E7F0EA"
+                      strokeWidth={2}
                       strokeDasharray="3 3"
                     />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
 
-              {/* Expandable Historical vs Forecast Month-by-Month Data Table */}
-              <div>
-                <button
-                  type="button"
-                  aria-expanded={showForecastTable}
-                  onClick={() => setShowForecastTable((v) => !v)}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[#0B1F3A] hover:text-[#0F7A55]"
-                >
-                  <span>{showForecastTable ? 'Hide month table' : 'Show month table'}</span>
-                  {showForecastTable ? (
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                </button>
-
-                {showForecastTable && (
-                  <div className="mt-2 max-h-72 overflow-auto rounded-xl border border-[#DCE3EE]">
-                    <table className="w-full min-w-[620px] text-left text-xs tabular-nums">
-                      <thead className="bg-[#F7F9FC]">
-                        <tr className="border-b border-[#DCE3EE] text-[#42546D]">
-                          <th className="px-3 py-2 font-semibold">Month</th>
-                          <th className="px-3 py-2 font-semibold">Data Type</th>
-                          <th className="px-3 py-2 text-right font-semibold">Income</th>
-                          <th className="px-3 py-2 text-right font-semibold">Expenses</th>
-                          <th className="px-3 py-2 text-right font-semibold">Cash Flow (p10 – p90)</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#DCE3EE]/60">
-                        {combinedForecastSeries.map((row) => (
-                          <tr key={`${row.kind}-${row.month}`}>
-                            <td className="px-3 py-2 font-semibold text-[#0B1F3A]">{row.month}</td>
-                            <td className="px-3 py-2 text-[#42546D]">{row.kind}</td>
-                            <td className="px-3 py-2 text-right text-[#0F7A55]">
-                              {row.kind === 'Historical'
-                                ? formatInr(row.historical_income || 0)
-                                : formatInr(row.income_median || 0)}
-                            </td>
-                            <td className="px-3 py-2 text-right text-[#0B1F3A]">
-                              {row.kind === 'Historical'
-                                ? formatInr(row.historical_expenses || 0)
-                                : formatInr(row.expenses_median || 0)}
-                            </td>
-                            <td className="px-3 py-2 text-right text-[#42546D]">
-                              {row.kind === 'Historical'
-                                ? formatInr((row.historical_income || 0) - (row.historical_expenses || 0))
-                                : `${formatInr(row.cashflow_median || 0)} (${formatInr(row.cashflow_p10 || 0)} to ${formatInr(row.cashflow_p90 || 0)})`}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#24372E] pt-3 text-xs">
+                <div className="flex flex-wrap gap-4">
+                  <button
+                    type="button"
+                    aria-expanded={showForecastTable}
+                    onClick={() => setShowForecastTable((v) => !v)}
+                    className="font-semibold text-[#16C79A] hover:underline"
+                  >
+                    {showForecastTable ? 'Hide monthly table' : 'Monthly table'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={showUncertaintyGuide}
+                    onClick={() => setShowUncertaintyGuide((v) => !v)}
+                    className="font-semibold text-[#91A49A] hover:text-[#E7F0EA]"
+                  >
+                    {showUncertaintyGuide ? 'Hide range note' : 'About forecast ranges'}
+                  </button>
+                </div>
+                <span className="text-[11px] text-[#66796F]">Estimates from past records, not guaranteed.</span>
               </div>
 
-              {/* 5-Year Assumption-Based Outlook */}
+              {showUncertaintyGuide && (
+                <p className="rounded-lg border border-[#24372E] bg-[#172720] p-3 text-xs text-[#91A49A]">
+                  <strong className="text-[#E7F0EA]">Ranges:</strong> Lower (p10) reflects tighter months, Middle (p50) is the typical trend, and Higher (p90) reflects favorable months.
+                </p>
+              )}
+
+              {showForecastTable && (
+                <div className="max-h-64 overflow-auto rounded-lg border border-[#24372E]">
+                  <table className="w-full min-w-[540px] text-left text-xs tabular-nums">
+                    <thead className="bg-[#172720]">
+                      <tr className="border-b border-[#24372E] text-[#91A49A]">
+                        <th className="px-3 py-2 font-medium">Month</th>
+                        <th className="px-3 py-2 font-medium">Type</th>
+                        <th className="px-3 py-2 text-right font-medium">Income</th>
+                        <th className="px-3 py-2 text-right font-medium">Expenses</th>
+                        <th className="px-3 py-2 text-right font-medium">Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1D2E26]">
+                      {combinedForecastSeries.map((row) => (
+                        <tr key={`${row.kind}-${row.month}`}>
+                          <td className="px-3 py-2 font-semibold text-[#E7F0EA]">{row.month}</td>
+                          <td className="px-3 py-2 text-[#91A49A]">{row.kind === 'Historical' ? 'Actual' : 'Estimate'}</td>
+                          <td className="px-3 py-2 text-right text-[#16C79A]">
+                            {row.kind === 'Historical'
+                              ? formatInr(row.historical_income || 0)
+                              : formatInr(row.income_median || 0)}
+                          </td>
+                          <td className="px-3 py-2 text-right text-[#E47777]">
+                            {row.kind === 'Historical'
+                              ? formatInr(row.historical_expenses || 0)
+                              : formatInr(row.expenses_median || 0)}
+                          </td>
+                          <td className="px-3 py-2 text-right text-[#91A49A]">
+                            {row.kind === 'Historical'
+                              ? formatInr((row.historical_income || 0) - (row.historical_expenses || 0))
+                              : `${formatInr(row.cashflow_median || 0)} (${formatInr(row.cashflow_p10 || 0)}–${formatInr(row.cashflow_p90 || 0)})`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               {forecastData.five_year_projection && forecastData.five_year_projection.yearly_series.length > 0 && (
-                <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#0B1F3A]">
-                      5-Year Scenario Outlook (Illustrative Assumptions Only — Not Guaranteed)
-                    </p>
+                <div className="space-y-2 border-t border-[#24372E] pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#E7F0EA]">5-Year Savings Outlook</p>
                     <button
                       type="button"
                       aria-expanded={showFiveYearAssumptions}
                       onClick={() => setShowFiveYearAssumptions((v) => !v)}
-                      className="text-xs font-semibold text-[#0B1F3A] underline hover:text-[#0F7A55]"
+                      className="text-xs font-semibold text-[#16C79A] hover:underline"
                     >
-                      {showFiveYearAssumptions ? 'Hide assumptions' : 'See assumptions'}
+                      {showFiveYearAssumptions ? 'Hide assumptions' : 'Assumptions'}
                     </button>
                   </div>
-
                   {showFiveYearAssumptions && forecastData.five_year_projection.assumptions.length > 0 && (
-                    <ul className="list-disc space-y-0.5 pl-4 text-xs text-[#42546D]">
+                    <ul className="list-disc space-y-0.5 pl-4 text-xs text-[#91A49A]">
                       {forecastData.five_year_projection.assumptions.map((a, idx) => (
                         <li key={idx}>{a}</li>
                       ))}
                     </ul>
                   )}
-
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[460px] text-left text-xs tabular-nums">
+                    <table className="w-full min-w-[420px] text-left text-xs tabular-nums">
                       <thead>
-                        <tr className="border-b border-[#DCE3EE] text-[#42546D]">
-                          <th className="py-1.5 pr-3 font-semibold">Year</th>
-                          <th className="py-1.5 pr-3 text-right font-semibold">Total Put In</th>
-                          <th className="py-1.5 pr-3 text-right font-semibold">Estimated Value</th>
-                          <th className="py-1.5 text-right font-semibold">Today&apos;s Buying Power</th>
+                        <tr className="border-b border-[#24372E] text-[#66796F]">
+                          <th className="py-1.5 pr-3 font-medium">Year</th>
+                          <th className="py-1.5 pr-3 text-right font-medium">Put In</th>
+                          <th className="py-1.5 pr-3 text-right font-medium">Estimated Value</th>
+                          <th className="py-1.5 text-right font-medium">Today&apos;s Value</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#DCE3EE]">
+                      <tbody className="divide-y divide-[#1D2E26]">
                         {forecastData.five_year_projection.yearly_series.map((row) => (
                           <tr key={row.year}>
-                            <td className="py-1.5 pr-3 font-semibold text-[#0B1F3A]">Year {row.year}</td>
-                            <td className="py-1.5 pr-3 text-right text-[#42546D]">{formatInr(row.total_contributed)}</td>
-                            <td className="py-1.5 pr-3 text-right font-semibold text-[#0F7A55]">
+                            <td className="py-1.5 pr-3 font-semibold text-[#E7F0EA]">Year {row.year}</td>
+                            <td className="py-1.5 pr-3 text-right text-[#91A49A]">{formatInr(row.total_contributed)}</td>
+                            <td className="py-1.5 pr-3 text-right font-semibold text-[#16C79A]">
                               {formatInr(row.estimated_nominal_value)}
                             </td>
-                            <td className="py-1.5 text-right text-[#0B1F3A]">
+                            <td className="py-1.5 text-right text-[#E7F0EA]">
                               {formatInr(row.estimated_real_value)}
                             </td>
                           </tr>
@@ -1061,198 +939,198 @@ export const InsightsTab: React.FC<InsightsTabProps> = ({
                   </div>
                 </div>
               )}
-
-              <p className="text-xs text-[#42546D]">{forecastData.disclaimer}</p>
             </div>
           )}
 
           {forecastData && forecastData.status !== 'ok' && (
-            <div className="rounded-xl border border-[#DCE3EE] bg-[#F7F9FC] p-3.5 text-xs text-[#0B1F3A]">
-              <strong>{forecastData.status}:</strong> {forecastData.trend_summary}
-            </div>
+            <p className="text-xs text-[#91A49A]">
+              <strong className="text-[#D9B66F]">{forecastData.status}:</strong> {forecastData.trend_summary}
+            </p>
           )}
         </section>
       )}
 
-      {/* 7. 1-Year & 10-Year Financial Scenarios (Editable Assumptions) */}
-      <section aria-label="1-year and 10-year financial scenarios" className="card-surface space-y-5 p-5 sm:p-6">
-        <div className="flex flex-col justify-between gap-3 border-b border-[#DCE3EE] pb-4 sm:flex-row sm:items-center">
+      {/* 8. 1-Year & 10-Year Savings Scenarios (My-ui.docx Page 2) */}
+      <section aria-label="Savings scenarios" className="card-surface space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#24372E] pb-3">
           <div>
-            <h3 className="text-base font-bold text-[#0B1F3A] sm:text-lg">1-Year &amp; 10-Year Scenarios</h3>
-            <p className="text-sm text-[#42546D]">
-              Illustrative savings growth from your assumptions — never guaranteed.
+            <h3 className="text-sm font-semibold text-[#E7F0EA]">1-Year &amp; 10-Year Savings Scenarios</h3>
+            <p className="text-[11px] text-[#66796F]">
+              Editable assumptions — estimates only, never guarantees ({returnPct}% assumed return)
             </p>
           </div>
-          <span className="shrink-0 rounded-md border border-[#DCE3EE] bg-[#F7F9FC] px-3 py-1 text-xs font-semibold text-[#0B1F3A]">
-            Assumption-Based
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
-          <div>
-            <label htmlFor="sc-initial" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Initial Savings (INR)
-            </label>
-            <input
-              id="sc-initial"
-              type="number"
-              min="0"
-              className="input-field"
-              value={initialSavings}
-              onChange={(e) => setInitialSavings(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="sc-monthly" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Monthly Saving (INR)
-            </label>
-            <input
-              id="sc-monthly"
-              type="number"
-              min="0"
-              className="input-field"
-              value={monthlyContribution}
-              onChange={(e) => setMonthlyContribution(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="sc-stepup" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Yearly Increase (%)
-            </label>
-            <input
-              id="sc-stepup"
-              type="number"
-              min="0"
-              max="50"
-              className="input-field"
-              value={stepUpPct}
-              onChange={(e) => setStepUpPct(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="sc-return" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Assumed Return (% p.a.)
-            </label>
-            <input
-              id="sc-return"
-              type="number"
-              min="0"
-              max="30"
-              step="0.5"
-              className="input-field"
-              value={returnPct}
-              onChange={(e) => setReturnPct(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="sc-inflation" className="mb-1 block text-xs font-semibold text-[#0B1F3A]">
-              Assumed Inflation (%)
-            </label>
-            <input
-              id="sc-inflation"
-              type="number"
-              min="0"
-              max="25"
-              step="0.5"
-              className="input-field"
-              value={inflationPct}
-              onChange={(e) => setInflationPct(e.target.value)}
-            />
-          </div>
-
-          <div className="flex items-end">
+          <div className="flex items-center gap-2">
+            <span className="rounded bg-[#172720] px-2 py-0.5 text-[10px] font-medium text-[#91A49A]">
+              Estimated
+            </span>
             <button
               type="button"
-              disabled={scenarioBusy}
-              onClick={runProjection}
-              className="btn-primary w-full px-4 py-2.5 text-sm"
+              onClick={() => setShowScenarioInputs((v) => !v)}
+              className="btn-secondary px-2.5 py-1 text-xs"
             >
-              {scenarioBusy ? 'Updating...' : 'Update Scenarios'}
+              {showScenarioInputs ? 'Hide inputs' : 'Adjust inputs'}
             </button>
           </div>
         </div>
 
-        {scenarioErr && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-lg border border-[#B91C1C] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{scenarioErr}</span>
+        {showScenarioInputs && (
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#24372E] bg-[#172720] p-3 lg:grid-cols-6">
+            <div>
+              <label htmlFor="sc-initial" className="mb-1 block text-[11px] text-[#91A49A]">
+                Initial Savings
+              </label>
+              <input
+                id="sc-initial"
+                type="number"
+                min="0"
+                className="input-field"
+                value={initialSavings}
+                onChange={(e) => setInitialSavings(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="sc-monthly" className="mb-1 block text-[11px] text-[#91A49A]">
+                Monthly Saving
+              </label>
+              <input
+                id="sc-monthly"
+                type="number"
+                min="0"
+                className="input-field"
+                value={monthlyContribution}
+                onChange={(e) => setMonthlyContribution(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="sc-stepup" className="mb-1 block text-[11px] text-[#91A49A]">
+                Step-up (%)
+              </label>
+              <input
+                id="sc-stepup"
+                type="number"
+                min="0"
+                max="50"
+                className="input-field"
+                value={stepUpPct}
+                onChange={(e) => setStepUpPct(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="sc-return" className="mb-1 block text-[11px] text-[#91A49A]">
+                Return (%)
+              </label>
+              <input
+                id="sc-return"
+                type="number"
+                min="0"
+                max="30"
+                step="0.5"
+                className="input-field"
+                value={returnPct}
+                onChange={(e) => setReturnPct(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="sc-inflation" className="mb-1 block text-[11px] text-[#91A49A]">
+                Inflation (%)
+              </label>
+              <input
+                id="sc-inflation"
+                type="number"
+                min="0"
+                max="25"
+                step="0.5"
+                className="input-field"
+                value={inflationPct}
+                onChange={(e) => setInflationPct(e.target.value)}
+              />
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="button"
+                disabled={scenarioBusy}
+                onClick={runProjection}
+                className="btn-primary w-full px-3 py-2 text-xs"
+              >
+                {scenarioBusy ? 'Updating...' : 'Update'}
+              </button>
+            </div>
           </div>
+        )}
+
+        {scenarioErr && (
+          <p role="alert" className="text-xs text-[#E47777]">
+            {scenarioErr}
+          </p>
         )}
 
         {projection && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="card-subtle p-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-[#42546D]">1-Year Scenario (Estimated)</p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#0F7A55]">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="card-subtle p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#66796F]">1-Year Scenario</p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#16C79A]">
                   {formatInr(projection.one_year.estimated_nominal_value)}
                 </p>
-                <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-                  Put in: {formatInr(projection.one_year.total_contributed)} · Worth today:{' '}
-                  <strong className="text-[#0B1F3A]">{formatInr(projection.one_year.estimated_real_value)}</strong>
+                <p className="mt-0.5 text-[11px] text-[#91A49A] tabular-nums">
+                  Contributed {formatInr(projection.one_year.total_contributed)} · Real {formatInr(projection.one_year.estimated_real_value)}
                 </p>
               </div>
 
-              <div className="card-subtle p-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-[#42546D]">10-Year Scenario (Estimated)</p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-[#0B1F3A]">
+              {fiveYearRow && (
+                <div className="card-subtle p-3.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#66796F]">5-Year Scenario</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums text-[#E7F0EA]">
+                    {formatInr(fiveYearRow.estimated_nominal_value)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#91A49A] tabular-nums">
+                    Contributed {formatInr(fiveYearRow.total_contributed)} · Real {formatInr(fiveYearRow.estimated_real_value)}
+                  </p>
+                </div>
+              )}
+
+              <div className="card-subtle p-3.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#66796F]">10-Year Scenario</p>
+                <p className="mt-1 text-xl font-bold tabular-nums text-[#16C79A]">
                   {formatInr(projection.ten_year.estimated_nominal_value)}
                 </p>
-                <p className="mt-1 text-xs text-[#42546D] tabular-nums">
-                  Put in: {formatInr(projection.ten_year.total_contributed)} · Worth today:{' '}
-                  <strong className="text-[#0B1F3A]">{formatInr(projection.ten_year.estimated_real_value)}</strong>
+                <p className="mt-0.5 text-[11px] text-[#91A49A] tabular-nums">
+                  Contributed {formatInr(projection.ten_year.total_contributed)} · Real {formatInr(projection.ten_year.estimated_real_value)}
                 </p>
               </div>
             </div>
 
-            <div className="h-72 w-full">
+            <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={projection.yearly_series} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#DCE3EE" vertical={false} />
-                  <XAxis dataKey="year" tickFormatter={(y) => `Yr ${y}`} stroke="#42546D" fontSize={11} />
-                  <YAxis stroke="#42546D" fontSize={11} tickFormatter={(v) => formatInrCompact(Number(v))} />
-                  <Tooltip formatter={(val: number) => formatInr(val)} labelFormatter={(y) => `Year ${y}`} />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Line
-                    type="monotone"
-                    dataKey="estimated_nominal_value"
-                    name="Estimated Value (Before Inflation)"
-                    stroke="#0F7A55"
-                    strokeWidth={2.5}
+                <LineChart data={projection.yearly_series} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#24372E" vertical={false} />
+                  <XAxis dataKey="year" tickFormatter={(y) => `Yr ${y}`} stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#66796F" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => formatInrCompact(Number(v))} />
+                  <Tooltip
+                    formatter={(val: number) => formatInr(val)}
+                    labelFormatter={(y) => `Year ${y}`}
+                    cursor={{ stroke: '#24372E', strokeWidth: 1 }}
+                    contentStyle={{
+                      backgroundColor: '#121E19',
+                      borderColor: '#24372E',
+                      borderRadius: '0.5rem',
+                      color: '#E7F0EA',
+                      fontSize: '12px',
+                    }}
+                    labelStyle={{ color: '#91A49A', fontWeight: 600 }}
+                    itemStyle={{ color: '#E7F0EA' }}
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="estimated_real_value"
-                    name="Today's Buying Power (After Inflation)"
-                    stroke="#0B1F3A"
-                    strokeWidth={2}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="total_contributed"
-                    name="Total Money Put In"
-                    stroke="#7C8FA6"
-                    strokeDasharray="4 4"
-                    strokeWidth={2}
-                  />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: '#91A49A' }} />
+                  <Line type="monotone" dataKey="estimated_nominal_value" name="Estimated Value" stroke="#16C79A" strokeWidth={2.2} dot={{ r: 2.5, fill: '#16C79A' }} />
+                  <Line type="monotone" dataKey="estimated_real_value" name="Today's Value" stroke="#D9B66F" strokeWidth={2} />
+                  <Line type="monotone" dataKey="total_contributed" name="Put In" stroke="#66796F" strokeDasharray="4 4" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
-            </div>
-
-            <div className="flex items-start gap-2 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs text-[#42546D]">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0B1F3A]" aria-hidden="true" />
-              <p>
-                <strong className="text-[#0B1F3A]">Formula &amp; Assumptions:</strong>{' '}
-                <code className="rounded bg-[#FFFFFF] px-1.5 py-0.5 text-[#0B1F3A]">{projection.formula}</code>.{' '}
-                {projection.label}. Actual returns and inflation vary over time and are never guaranteed.
-              </p>
             </div>
           </div>
         )}

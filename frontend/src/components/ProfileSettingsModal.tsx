@@ -94,7 +94,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1F3A]/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#000000]/70 p-4 backdrop-blur-[2px]"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
@@ -103,15 +103,17 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Family profile and settings"
-        className="card-surface flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#24372E] bg-[#121E19] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[#DCE3EE] px-6 py-4">
+        <div className="flex items-center justify-between border-b border-[#24372E] px-6 py-4">
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setView('family')}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
-                view === 'family' ? 'bg-[#0F7A55] text-white' : 'bg-[#F7F9FC] text-[#0B1F3A]'
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                view === 'family'
+                  ? 'border border-[#1F3D31] bg-[#142921] text-[#16C79A]'
+                  : 'bg-[#172720] text-[#91A49A] hover:text-[#E7F0EA]'
               }`}
             >
               Family Profile
@@ -119,50 +121,62 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setView('settings')}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
-                view === 'settings' ? 'bg-[#0F7A55] text-white' : 'bg-[#F7F9FC] text-[#0B1F3A]'
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                view === 'settings'
+                  ? 'border border-[#1F3D31] bg-[#142921] text-[#16C79A]'
+                  : 'bg-[#172720] text-[#91A49A] hover:text-[#E7F0EA]'
               }`}
             >
               Settings & Privacy
             </button>
           </div>
-          <button type="button" onClick={onClose} className="rounded p-1 hover:bg-[#F7F9FC]" aria-label="Close">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-[#91A49A] transition-colors hover:bg-[#172720] hover:text-[#E7F0EA]"
+            aria-label="Close"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-6">
           {error && (
-            <div className="rounded-lg border border-[#B91C1C] bg-[#FFFFFF] p-3 text-xs text-[#B91C1C]">{error}</div>
+            <div className="rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 p-3 text-xs font-medium text-[#E47777]">
+              {error}
+            </div>
           )}
 
           {view === 'family' && household && (
             <>
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <Users className="h-4 w-4 text-[#0F7A55]" />
-                  <h3 className="text-sm font-bold text-[#0B1F3A]">Household Members & Sharing Consent</h3>
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1F3D31] bg-[#142921] text-[#16C79A]">
+                    <Users className="h-4 w-4" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-[#E7F0EA]">Household Members & Sharing Consent</h3>
                 </div>
-                <p className="text-xs text-[#0B1F3A]/70">
+                <p className="text-xs text-[#91A49A]">
                   Private member finances are never mixed into shared household totals unless &quot;Include in shared totals&quot; is enabled.
                 </p>
                 <div className="space-y-2">
                   {household.members.map((m) => (
                     <div
                       key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCE3EE] p-3 text-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#24372E] bg-[#172720] p-3.5 text-sm"
                     >
                       <div>
-                        <p className="font-semibold text-[#0B1F3A]">{m.name}</p>
-                        <p className="text-xs text-[#0B1F3A]/70">
+                        <p className="font-semibold text-[#E7F0EA]">{m.name}</p>
+                        <p className="text-xs text-[#91A49A]">
                           {m.relationship} · {m.age_group} · {m.role}
                         </p>
                       </div>
                       <div className="flex items-center gap-3">
-                        <label className="inline-flex items-center gap-1.5 text-xs text-[#0B1F3A]">
+                        <label className="inline-flex items-center gap-1.5 text-xs text-[#91A49A]">
                           <input
                             type="checkbox"
                             checked={m.share_with_household}
+                            className="accent-[#16C79A]"
                             onChange={async (e) => {
                               await api.updateMember(household.id, m.id, {
                                 share_with_household: e.target.checked,
@@ -179,7 +193,7 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                               await api.deleteMember(household.id, m.id);
                               await onRefresh();
                             }}
-                            className="text-xs text-[#B91C1C] hover:underline"
+                            className="text-xs font-medium text-[#E47777] hover:underline"
                           >
                             Remove
                           </button>
@@ -190,9 +204,9 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                 </div>
               </div>
 
-              <form onSubmit={handleAddMember} className="space-y-3 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-4">
-                <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase text-[#0B1F3A]">
-                  <UserPlus className="h-4 w-4 text-[#0F7A55]" />
+              <form onSubmit={handleAddMember} className="space-y-3 rounded-xl border border-[#24372E] bg-[#172720] p-4">
+                <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#E7F0EA]">
+                  <UserPlus className="h-4 w-4 text-[#16C79A]" />
                   Add Family Member
                 </h4>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -219,15 +233,21 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
                     <option value="child">Child</option>
                   </select>
                 </div>
-                <div className="flex flex-wrap gap-4 text-xs">
+                <div className="flex flex-wrap gap-4 text-xs text-[#91A49A]">
                   <label className="inline-flex items-center gap-1.5">
-                    <input type="checkbox" checked={isEarner} onChange={(e) => setIsEarner(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={isEarner}
+                      className="accent-[#16C79A]"
+                      onChange={(e) => setIsEarner(e.target.checked)}
+                    />
                     Income earner
                   </label>
                   <label className="inline-flex items-center gap-1.5">
                     <input
                       type="checkbox"
                       checked={shareWithHousehold}
+                      className="accent-[#16C79A]"
                       onChange={(e) => setShareWithHousehold(e.target.checked)}
                     />
                     Share entries with household totals
@@ -243,23 +263,23 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
           {view === 'settings' && household && (
             <div className="space-y-5">
               <form onSubmit={handleSaveSettings} className="space-y-3">
-                <h3 className="text-sm font-bold text-[#0B1F3A]">Household & Consent Settings</h3>
+                <h3 className="text-sm font-semibold text-[#E7F0EA]">Household & Consent Settings</h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">Household Name</label>
+                    <label className="mb-1 block text-xs font-medium text-[#91A49A]">Household Name</label>
                     <input className="input-field" value={houseName} onChange={(e) => setHouseName(e.target.value)} />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[#0B1F3A]">State / UT (for schemes)</label>
+                    <label className="mb-1 block text-xs font-medium text-[#91A49A]">State / UT (for schemes)</label>
                     <input className="input-field" value={houseState} onChange={(e) => setHouseState(e.target.value)} />
                   </div>
                 </div>
-                <label className="inline-flex items-start gap-2 rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-3 text-xs text-[#0B1F3A]">
+                <label className="inline-flex items-start gap-2 rounded-lg border border-[#24372E] bg-[#172720] p-3.5 text-xs text-[#91A49A]">
                   <input
                     type="checkbox"
                     checked={consentStorage}
                     onChange={(e) => setConsentStorage(e.target.checked)}
-                    className="mt-0.5"
+                    className="mt-0.5 accent-[#16C79A]"
                   />
                   <span>
                     I consent to storing my household financial entries (excluding Aadhaar, PAN, PINs, or passwords, which
@@ -272,19 +292,19 @@ export const ProfileSettingsModal: React.FC<ProfileSettingsModalProps> = ({
               </form>
 
               {serviceStatus && (
-                <div className="rounded-lg border border-[#DCE3EE] bg-[#F7F9FC] p-4 text-xs space-y-1">
-                  <p className="font-bold text-[#0B1F3A]">Connected Services Status</p>
+                <div className="space-y-1 rounded-lg border border-[#24372E] bg-[#172720] p-4 text-xs text-[#91A49A]">
+                  <p className="font-semibold text-[#E7F0EA]">Connected Services Status</p>
                   <p>Supabase Auth & DB: {serviceStatus.supabase_configured ? 'Configured' : 'Demo Mode (Local)'}</p>
                   <p>Gemini AI Backend: {serviceStatus.gemini_configured ? 'Configured' : 'Not Configured (Deterministic Fallback)'}</p>
                   <p>Live Market/Rate Feed: Not Connected</p>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE3EE] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#24372E] pt-4">
                 <button
                   type="button"
                   onClick={() => setConfirmWipe(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#B91C1C] px-3 py-2 text-xs font-semibold text-[#B91C1C]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E47777]/40 bg-[#E47777]/10 px-3.5 py-2 text-xs font-semibold text-[#E47777] transition-colors hover:bg-[#E47777]/20"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Clear All Household Financial Data

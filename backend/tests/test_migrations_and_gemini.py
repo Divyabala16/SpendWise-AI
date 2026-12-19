@@ -263,14 +263,14 @@ def test_chat_service_falls_back_on_404_and_flags_bad_key() -> None:
         repo=repo,
         gemini_client_factory=lambda _k: SimpleNamespace(models=FallbackChatModels()),
     )
-    resp = service.send_message(DEMO_HOUSEHOLD_ID, user, "How is my monthly cashflow?")
+    resp = service.send_message(DEMO_HOUSEHOLD_ID, user, "Explain Indian municipal bonds")
     assert resp.gemini_active is True
     assert resp.model_used == "gemini-3.5-flash-lite"
     assert models_tried == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
 
     # Second call with same key must NOT retry already-unavailable gemini-2.5-flash
     models_tried.clear()
-    resp2 = service.send_message(DEMO_HOUSEHOLD_ID, user, "How are my goals?")
+    resp2 = service.send_message(DEMO_HOUSEHOLD_ID, user, "How does Sovereign Gold Bond taxation work?")
     assert resp2.gemini_active is True
     assert resp2.model_used == "gemini-3.5-flash-lite"
     assert models_tried == ["gemini-3.5-flash-lite"]
@@ -286,7 +286,7 @@ def test_chat_service_falls_back_on_404_and_flags_bad_key() -> None:
         repo=repo,
         gemini_client_factory=lambda _k: SimpleNamespace(models=InvalidKeyChatModels()),
     )
-    bad_resp = bad_service.send_message(DEMO_HOUSEHOLD_ID, user, "How is my monthly cashflow?")
+    bad_resp = bad_service.send_message(DEMO_HOUSEHOLD_ID, user, "Explain Indian municipal bonds")
     assert bad_resp.gemini_active is False
     assert bad_resp.model_used is None
     assert any("credentials were rejected" in n.lower() for n in bad_resp.safety_notices)
